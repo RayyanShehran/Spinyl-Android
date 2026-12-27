@@ -51,7 +51,86 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [24, 120, 308], cover: [75, 94, 210], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-100, 88, 392], cover: [65, 82, 220], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+
+/* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
+ * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
+const PH_LCH = {
+  of(r, g, b) {
+    const [R, G, B] = [r, g, b].map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+    const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, z = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(a, z), Math.atan2(z, a), 0.2126 * R + 0.7152 * G + 0.0722 * B];
+  },
+  rgb(L, C, h) {
+    for (;; C *= 0.93) { // less color until a screen can show it
+      const a = C * Math.cos(h), z = C * Math.sin(h);
+      const l = (L + 0.3963377774 * a + 0.2158037573 * z) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * z) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * z) ** 3;
+      const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      if (C < 0.002 || rgb.every((v) => v > -0.002 && v < 1.002)) return rgb.map((v) => Math.round(255 * ((v = Math.max(0, Math.min(1, v))) <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)));
+    }
+  },
+};
+function phColors(art, ground) {
+  const side = Math.sqrt(ground.length / 4);
+  let [a, z, n, lights] = [0, 0, 0, []];
+  for (let i = 0; i < ground.length; i += 4) {
+    const [, C, h, light] = PH_LCH.of(ground[i], ground[i + 1], ground[i + 2]);
+    const [x, y] = [((i / 4) % side) / side, Math.floor(i / 4 / side) / side];
+    if (x > 0.25 && x < 0.75 && y > 0.15 && y < 0.88) lights.push(light);
+    if (x > 0.3 && x < 0.7 && y > 0.5 && y < 0.85) a += C * Math.cos(h), z += C * Math.sin(h), n++; // behind the song's name and the buttons
+  }
+  const deep = Math.hypot(a, z) / n, way = Math.atan2(z, a);
+  const bins = Array.from({ length: 24 }, () => [0, 0, 0, 0]); // of hues: how much, and the average direction and strength
+  const count = (C, h, much) => {
+    // Colors that stand out from what is behind the text count more
+    const w = C * much * (1.1 - Math.cos(h - way) * Math.min(1, deep * 20)), bin = bins[Math.floor((h / Math.PI + 1) * 12) % 24];
+    bin[0] += w; bin[1] += w * Math.cos(h); bin[2] += w * Math.sin(h); bin[3] += w * C;
+  };
+  for (let i = 0; i < art.length; i += 4) {
+    const [L, C, h] = PH_LCH.of(art[i], art[i + 1], art[i + 2]);
+    if (C > 0.02) count(C, h, L ** 5); // light ones first
+  }
+  // The background shows the cover's colors stronger than the cover itself does
+  for (let i = 0; i < ground.length; i += 4) {
+    const [, C, h] = PH_LCH.of(ground[i], ground[i + 1], ground[i + 2]);
+    if (C > 0.02) count(C, h, 0.1);
+  }
+  const around = bins.map((_, k) => [23, 0, 1].reduce((sum, d) => sum.map((v, i) => v + bins[(k + d) % 24][i]), [0, 0, 0, 0]));
+  const best = around.reduce((a, b) => (b[0] > a[0] ? b : a)), much = Math.min(1, best[0] / (art.length / 4) / 0.004);
+  const hue = Math.atan2(best[2], best[1]), strong = (best[3] / (best[0] || 1)) * much;
+  // It can be read on nearly all of the background: lighter first, and if white isn't enough the background gets darker
+  const behind = lights.sort((p, q) => p - q)[Math.floor(lights.length * 0.95)], enough = (rgb, by = 1) => (PH_LCH.of(...rgb)[3] + 0.05) / (behind * by + 0.05) >= 4.5;
+  let L = 0.9, light = PH_LCH.rgb(L, Math.min(0.11, 1.2 * strong), hue);
+  while (!enough(light) && L < 0.985) light = PH_LCH.rgb((L += 0.01), Math.min(0.11, 1.2 * strong), hue);
+  let shade = 0; // of black over the background, in the way a screen mixes them
+  while (!enough(light, (1 - shade) ** 2.2) && shade < 0.7) shade += 0.02;
+  return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), sheet: PH_LCH.rgb(0.26, Math.min(0.035, 0.7 * deep), way), shade };
+}
+
+/* A song's name in the app: as large as fits in 312 on up to three lines, on as few as allow 34. Gives its lines, or none if it has to
+ * be cut off, its size and its font. */
+const PH_NAMES = new Map();
+function phName(text) {
+  if (PH_NAMES.has(text)) return PH_NAMES.get(text);
+  // Gravitas One only has Latin letters
+  const font = /[^\u0000-\u024f\u2000-\u206f]/.test(text) ? "900 100px Inter, system-ui, sans-serif" : "400 100px Gravitas";
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = font;
+  const wide = (lines) => Math.max(...lines.map((l) => pen.measureText(l).width)), words = text.trim().split(/\s+/);
+  const cuts = (w, n) => (n === 1 ? [[w.join(" ")]] : w.slice(1).flatMap((_, i) => cuts(w.slice(i + 1), n - 1).map((rest) => [w.slice(0, i + 1).join(" "), ...rest])));
+  let best = { size: 0 };
+  if (words.length < 25) for (const n of [1, 2, 3]) {
+    const all = cuts(words, n);
+    if (!all.length) break;
+    const lines = all.reduce((a, b) => (wide(b) <= wide(a) ? b : a)), size = Math.min([56, 48, 32][n - 1], 31200 / wide(lines));
+    if (size > best.size) best = { lines, size, font };
+    if (size >= 34) break;
+  }
+  if (best.size < 24) best = { lines: null, size: 24, font };
+  PH_NAMES.set(text, best);
+  return best;
+}
 
 const PH_ICONS = {
   prev: '<path class=f d="M19 5v14L8 12z"/><rect class=f x=5 y=5 width=2.4 height=14 rx=1 />',
@@ -79,7 +158,7 @@ function createPhoneUI(engine) {
   root.id = "ph";
   root.innerHTML = `
     <div class=world>
-      <div class=bgs></div><div class=shade></div>
+      <div class=bgs></div><div class=shade></div><div class=darker></div>
       <div class="rec last"><div class=disc><canvas></canvas><div class=sheen></div></div></div>
       <div class="rec now"><div class=disc><div class=sheen></div></div></div>
       <img class="cover last" alt=""><img class="cover now" alt=""><img class="cover lone" alt="">
@@ -90,11 +169,11 @@ function createPhoneUI(engine) {
         <button class=open>Open Spotify ${phIcon("out", 16)}</button>
         <button class=gear aria-label=Settings>${phIcon("settings", 26)}</button>
         <button class=vinyl aria-label="Show or hide the cover"></button>
-        <div class=names><b class=title></b><span class=album></span></div>
-        <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div><div class=times><span></span><span></span></div></div>
-        <div class=controls><button data-do=back aria-label="Previous song">${phIcon("prev", 30)}</button><button class=play data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 30)}</button></div>
+        <b class=big></b>
+        <div class=about><span class=album></span><span class=time></span></div>
+        <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div></div>
+        <div class=controls><button class=choose>${phIcon("disc")}Vinyl</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
         <a class=credit>Data provided by Discogs</a>
-        <div class=foot><button class=choose>${phIcon("disc")}Choose vinyl</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify and its record shows up here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
       <div class=dim></div>
@@ -202,6 +281,7 @@ function createPhoneUI(engine) {
   jump("vinyl", 0);
   jump("slide", 1);
   jump("way", 1);
+  jump("place", 1);
 
   /* ---- the pose, from all the numbers ---- */
   const place = (el, [x, y, s], own) => { el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${(s / own).toFixed(5)})`; };
@@ -273,7 +353,8 @@ function createPhoneUI(engine) {
 
     // While a new album comes in from the right, the last one goes out to the left
     const box = q.record, edge = Math.min(box[0], q.covered ? q.cover[0] : box[0]);
-    const goes = -(box[0] + box[2] + q.half + 40) * s, comes = (q.half - edge + 40) * (1 - s), beside = (b, by) => [b[0] + by, b[1], b[2]];
+    // Both go the same way, so they never meet: far enough for the wider of the two sides
+    const by = Math.max(box[0] + box[2] + q.half + (q.covered ? 40 : 10), q.half - edge + (mode === "lock" ? 40 : 10)), goes = -by * s, comes = by * (1 - s), beside = (b, by) => [b[0] + by, b[1], b[2]];
     // The cover on its own is in the middle, and the record comes out from under it
     const middle = (b) => { const by = (1 - d) * 0.33 * box[2] * q.covered; return q.up && !(mode === "lock" && !up) ? [b[0], b[1] + by, b[2]] : [b[0] + by, b[1], b[2]]; };
     const cover = middle(q.cover), under = phMix(box, phMix(cover, box, d), q.covered);
@@ -288,7 +369,7 @@ function createPhoneUI(engine) {
     show(lastCover, s < 1 && (q.covered > 0 || leftBare) ? 1 : 0);
     if (s < 1) {
       place(lastRec, beside(box, goes), 300);
-      place(lastCover, beside(leftBare && !q.covered ? [box[0] + 0.1 * box[2], box[1] + 0.1 * box[2], small] : q.cover, goes - (q.covered ? 20 : 0)), 300);
+      place(lastCover, beside(leftBare && !q.covered ? [box[0] + 0.1 * box[2], box[1] + 0.1 * box[2], small] : q.cover, goes), 300);
       $(".disc>canvas", lastRec).style.transform = `rotate(${lastAngle + (lastTurns ? ((now - lastSince) / 1000) * SPIN : 0)}deg)`;
     }
     show(before, 1 - fade);
@@ -297,6 +378,7 @@ function createPhoneUI(engine) {
     show(arm, song ? 1 : 0);
     show(world.children[0], q.ground);
     show(world.children[1], q.ground);
+    show(world.children[2], q.ground * (mode === "app" ? value("darker") : 0));
     mode === "lock" ? drawLock(q) : drawApp(q);
     drawPlace();
     const busy = Object.keys(moves).some(running) || lift.time > 0;
@@ -402,14 +484,13 @@ function createPhoneUI(engine) {
 
   /* ---- the song's place ---- */
   let drag = null; // { share } while the line is dragged
+  let placeWas = 0, placeFrom = 0; // after a skip the line goes over to its new place
   function drawPlace() {
-    const at = drag ? drag.share : share(), total = player.getDuration();
+    const at = drag ? drag.share : phMix(placeFrom, share(), value("place")), total = player.getDuration();
+    placeWas = at;
     for (const bar of all(".bar i")) bar.style.width = `${(at * 100).toFixed(2)}%`;
-    const [gone, whole] = all(".times span");
-    const [a, b] = [phTime(at * total), phTime(total)];
-    if (gone.textContent !== a) gone.textContent = a;
-    if (whole.textContent !== b) whole.textContent = b;
-    $(".line").setAttribute("aria-valuetext", `${a} of ${b}`);
+    const text = `${phTime((drag ? drag.share : share()) * total)} / ${phTime(total)}`, time = $(".time");
+    if (time.textContent !== text) (time.textContent = text), $(".line").setAttribute("aria-valuetext", text.replace("/", "of"));
   }
   const line = $(".line");
   const shareAt = (e) => { const r = $(".bar", line).getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
@@ -440,17 +521,17 @@ function createPhoneUI(engine) {
     const icon = player.isPlaying() ? "pause" : "play";
     if (root.dataset.icon === icon) return;
     root.dataset.icon = icon;
-    for (const b of all("[data-do=toggle]")) b.innerHTML = phIcon(icon, b.closest(".player") ? 18 : 30);
+    for (const b of all("[data-do=toggle]")) b.innerHTML = phIcon(icon, b.closest(".player") ? 18 : 42);
     root.classList.toggle("playing", icon === "pause");
   }
 
   /* ---- words that change: the old ones go left, the new ones come from the right ---- */
-  function say(el, text) {
+  function say(el, text, write = (span) => { span.textContent = text; }) {
     if (el.dataset.text === text) return;
     const had = el.dataset.text;
     el.dataset.text = text;
     const now = document.createElement("span");
-    now.textContent = text;
+    write(now);
     for (const old of [...el.children].slice(0, -1)) old.remove();
     const old = el.lastElementChild;
     el.append(now);
@@ -459,6 +540,17 @@ function createPhoneUI(engine) {
     old.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0, transform: "translateX(-40px)" }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
     now.animate([{ opacity: 0, transform: "translateX(40px)" }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
   }
+
+  function sayBig(text) {
+    say($(".big"), text, (span) => {
+      const { lines, size, font } = phName(text);
+      span.style.font = font.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
+      span.classList.toggle("cut", !lines);
+      if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
+    });
+  }
+  // The size of a name can only be told once its font is there
+  document.fonts.load("100px Gravitas").then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
 
   /* ---- a new song: the last record goes with its cover once the next one is ready, or after a moment ---- */
   let leaving = 0, leftBare = false, lastAngle = 0, lastTurns = false, lastSince = 0;
@@ -476,7 +568,9 @@ function createPhoneUI(engine) {
     }
     const m = item.metadata, first = !song, other = song?.uri !== item.uri;
     song = { uri: item.uri, album: m.album_uri, art: m.image_url };
+    if (other && !first) placeFrom = placeWas, jump("place", 0), go("place", 1, 900);
     for (const el of all(".title")) say(el, m.title);
+    sayBig(m.title);
     for (const el of all(".album")) say(el, m.album_title);
     say($(".both span", playerEl), `${m.title} • ${item.artists}`);
     if (first) { albumShown = song.album; setCover(song.art); setGround(); }
@@ -497,11 +591,13 @@ function createPhoneUI(engine) {
     }
     $("img", playerEl).style.visibility = url ? "" : "hidden";
   }
+  const sliding = () => !document.hidden && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
   // ready: the next record is known, and is put in place right after this
   function slide(ready) {
     clearTimeout(leaving);
     leaving = 0;
     if (!song) return;
+    if (sliding()) return void (leaving = setTimeout(() => slide(false), 100)); // skipped twice: one after the other
     leftBare = moves.vinyl.to === 0;
     lastCanvas.width = lastCanvas.height = engine.element.width;
     lastCanvas.getContext("2d").drawImage(engine.element, 0, 0);
@@ -526,10 +622,23 @@ function createPhoneUI(engine) {
     const made = cover && rvPaintBackground(cover, record);
     if (cover) paintPlayer(cover);
     if (!made) return;
+    paintApp(cover, made.canvas);
     borrows = made.usesRecord && !record;
     made.canvas.className = "in";
     grounds.append(made.canvas);
     setTimeout(() => { while (grounds.children.length > 1 && grounds.lastElementChild !== grounds.firstElementChild && grounds.children.length > 1 && grounds.firstElementChild !== made.canvas) grounds.firstElementChild.remove(); }, 1300);
+  }
+  function paintApp(cover, canvas) {
+    const read = (picture, size) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(picture, 0, 0, size, size);
+      return x.getImageData(0, 0, size, size).data;
+    };
+    const { light, ink, sheet, shade } = phColors(read(cover, 64), read(canvas, 32));
+    for (const [name, rgb] of Object.entries({ light, ink, sheet })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
+    go("darker", shade, 900);
   }
   let borrows = false; // the background still waits for the record's colors
   /* The small player's colors, and its wave */
@@ -642,7 +751,7 @@ function createPhoneUI(engine) {
     go("lyrics", on ? 1 : 0, 1000);
     tellScreen();
   }
-  $(".foot .words").addEventListener("click", () => setLyrics(true));
+  $(".controls .words").addEventListener("click", () => setLyrics(true));
   $(".close", lyr).addEventListener("click", () => setLyrics(false));
 
   /* ---- sheets ---- */
@@ -878,7 +987,12 @@ function createPhoneUI(engine) {
     isShown: () => true, // also with the screen off, so the record is there when it turns on
     refresh,
     // The last album's record is still on: the next one is loaded and goes on right after this
-    async putAway() { if (song && albumShown !== song.album) await loadCover(song.art), slide(true); },
+    async putAway() {
+      if (!song || albumShown === song.album) return;
+      await loadCover(song.art);
+      while (sliding()) await new Promise((r) => setTimeout(r, 50));
+      if (song && albumShown !== song.album) slide(true);
+    },
     getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }),
   };
 }

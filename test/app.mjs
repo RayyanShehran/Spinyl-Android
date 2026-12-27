@@ -70,7 +70,7 @@ async function controls() {
   ok("Back closes the list", (await o.ui(() => Phone.back())) === true && (await mode(o)).sheet === null);
   ok("Back then leaves the app", (await o.ui(() => Phone.back())) === false);
   await o.wait(800);
-  await o.page.click(".foot .words");
+  await o.page.click(".controls .words");
   await o.wait(1300);
   ok("the lyrics are turned and keep the screen on", await o.ui(() => { const s = sent.filter((m) => m.what === "screen").pop().value; return s.turned && s.awake; }));
   await o.ui(() => Phone.tilt(true)); await o.wait(900); await shot(o, "lyrics-flipped");
@@ -117,7 +117,7 @@ async function slow() {
   await o.play("a", { position: 0 });
   await o.wait(1500);
   ok("a quick skip there and back keeps the vinyl", (await comes(o, ".rec.now")) && !(await visible(o, ".cover.lone")));
-  await o.page.click(".foot .words");
+  await o.page.click(".controls .words");
   ok("a song without lyrics says so", await has(o, ".lyr .none", /No lyrics/));
   await o.wait(1200);
   await shot(o, "no-lyrics");
@@ -127,6 +127,17 @@ async function slow() {
   await shot(o, "spotify-gone");
   await finish(o, "slow");
 }
-const parts = [start, controls, () => lock({ width: 360, height: 780 }, "upright"), () => lock({ width: 780, height: 360 }, "sideways"), slow];
+async function names() {
+  const o = await open();
+  for (const title of ["Is This It", "Holes", "There Is a Light That Never Goes Out", "夜に駆ける", "Группа крови", "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", "Everything You Said Was Going to Happen Finally Happened and Nobody Was There to See It Happen at All"]) {
+    await o.play("a", { title, id: "" });
+    await o.wait(900);
+    const r = await o.ui(() => { const t = document.querySelector(".big"), line = t.lastElementChild.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(t.lastElementChild); const w = range.getBoundingClientRect(); return { n: t.children.length, x: w.left, X: w.right, y: line.top, Y: line.bottom }; });
+    ok(`the name "${title.slice(0, 30)}" fits`, r.n === 1 && r.x >= 19 && r.X <= 341 && r.y >= 470 && Math.abs(r.Y - 570) < 1, JSON.stringify(r));
+    await shot(o, "name-" + title.length);
+  }
+  await finish(o, "names");
+}
+const parts = [start, names, controls, () => lock({ width: 360, height: 780 }, "upright"), () => lock({ width: 780, height: 360 }, "sideways"), slow];
 await Promise.all(parts.map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
