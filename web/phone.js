@@ -1,0 +1,884 @@
+/* ================================================================== the phone's screens
+ * The app and the four lock screen types, from the final design. Both show the same record, cover and arm, so there is one of each
+ * and a pose says where they are. Every movement is a number that runs from one value to the next, and the pose follows from those.
+ *
+ * Lengths are those of a screen of 360 x 780, scaled to the real one. Places are [left, top, width].
+ */
+const PH_EASE = (u) => ((u = Math.max(0, Math.min(1, u))), u * u * u * (u * (u * 6 - 15) + 10));
+const phMix = (a, b, k) => (typeof a === "number" ? a + (b - a) * k : a.map((v, i) => v + (b[i] - v) * k));
+const PH_REST = -0.22; // where the arm waits beside the record, as a share of the song
+const PH_PIVOT = [94, 7];
+const PH_ZOOM = [0.65, 1, 1.4]; // of the lock screen's clock
+
+/* The arm's angle for a share of the song. The pivot may stand anywhere outside the grooves. */
+function phArm([px, py], p) {
+  const L = RV_GEO.armLength;
+  const [dx, dy] = [px - 50, 50 - py];
+  const d = Math.hypot(dx, dy);
+  const r = 50 * (RV_GEO.grooveOuter + (RV_GEO.grooveInner - RV_GEO.grooveOuter) * p);
+  return ((Math.atan2(dx, dy) - Math.acos(Math.max(-1, Math.min(1, (d * d + L * L - r * r) / (2 * d * L))))) * 180) / Math.PI;
+}
+
+/* Where everything is on lock screen type i (0 to 3) with a clock of size z. Everything makes room for the clock.
+ * clock: [face, left, top, width, size, how much it has the wallpaper's ink] */
+function phLock(up, i, z) {
+  const middle = (height) => (360 - height) / 2;
+  const L = { pivot: PH_PIVOT, away: up ? [-330, 130, 280] : [-320, 40, 280] };
+  if (up) {
+    if (i === 0) {
+      const under = 80 + 77.8 * z, room = 580 - under, s = Math.min(330, room - 114.2);
+      Object.assign(L, { record: [(356 - s) / 2, under + 0.6 * (room - s), s], clock: ["a", 0, 60, 360, 72 * z, 0], song: [580, 180] });
+    } else if (i === 1) {
+      const under = 56 + 58.3 * z, s = (595 - under - 15.7) / 1.66;
+      Object.assign(L, { record: [(360 - s) / 2, under + 15.7 + 0.66 * s, s], pivot: [98, 84], cover: [(360 - s) / 2, under + 15.7, s], clock: ["a", 0, 36, 360, 54 * z, 0], song: [634, s] });
+    } else if (i === 2) {
+      const d = 176 * (z - 1);
+      Object.assign(L, { record: [-164 + 0.6 * d, 336 + d, 490 - 0.6 * d], clock: ["g", 0, 64, 360, z, 0], name: [0, 254 + d] });
+    } else {
+      const under = 88 + 176 * z, s = Math.min(246 + 100 * (1 - z), 690 - under - 94), y = under + 16;
+      Object.assign(L, { record: [(360 - s) / 2 - 1, y, s], clock: ["g", 0, 58, 360, z, 1], player: [74, y + s + 21.7], out: [0, 706, 360] });
+    }
+  } else if (i === 0) {
+    const x = 54 + 150 * z, s = Math.min(324, 520 - x);
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s), s], clock: ["a", 26, 176 - 40 * z, 190, 60 * z, 0], song: [546, 144, 20, 200] });
+  } else if (i === 1) {
+    const x = Math.min(560, 752 - 145 * z), s = (x - 95.2) / 1.66, y = middle(62.6 * z + 20 + 28 + 105) - 13;
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: ["a", x, y, 786 - x, 58 * z, 0], song: [x, y + 62.6 * z + 48, 19, 176] });
+  } else if (i === 2) {
+    const y = middle(176 * z + 34) - 3;
+    Object.assign(L, { record: [-96, 18, 436], clock: ["g", 410, y, 330, z, 0], name: [410, y + 176 * z + 14] });
+  } else Object.assign(L, { record: [272, 50, 252], clock: ["g", 30, middle(176 * z + 30) - 7, 210, z, 1], player: [542, 150], out: [250, 314, 296] });
+  return L;
+}
+/* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
+const PH_APP = { alone: [24, 126, 308], cover: [64, 86, 232], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+
+const PH_ICONS = {
+  prev: '<path class=f d="M19 5v14L8 12z"/><rect class=f x=5 y=5 width=2.4 height=14 rx=1 />',
+  next: '<path class=f d="M5 5v14l11-7z"/><rect class=f x=16.6 y=5 width=2.4 height=14 rx=1 />',
+  pause: '<rect class=f x=6 y=4.5 width=4 height=15 rx=1.4 /><rect class=f x=14 y=4.5 width=4 height=15 rx=1.4 />',
+  play: '<path class=f d="M7.5 4.6v14.8a.8.8 0 0 0 1.2.7l11.6-7.400a.8.8 0 0 0 0-1.400L8.700 3.900a.8.8 0 0 0-1.200.7z"/>',
+  lyrics: '<path d="M4 6h16M4 11h11M4 16h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', out: '<path d="M8 16L17 7M9.500 7H17v7.500"/>', up: '<path d="M6 14.5l6-6 6 6"/>',
+  disc: '<circle cx=12 cy=12 r=9 /><circle cx=12 cy=12 r=2.6 />', find: '<circle cx=10.500 cy=10.500 r=6 /><path d="M15 15l5 5"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx=15 cy=7 r=2.200 /><circle cx=9 cy=17 r=2.200 />',
+  photo: '<rect x=3 y=4 width=18 height=16 rx=2 /><path d="M4 17l5-5 4 4 3-3 4 4"/>', check: '<path d="M5 12.5l4.6 4.6L19 7.5" stroke-width=2.4 />',
+};
+const phIcon = (name, size = 24) => `<svg viewBox="0 0 24 24" width=${size} height=${size} aria-hidden=true>${PH_ICONS[name]}</svg>`;
+const phEl = (html) => {
+  const box = document.createElement("div");
+  box.innerHTML = html.trim();
+  return box.firstElementChild;
+};
+const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+function createPhoneUI(engine) {
+  const player = Spicetify.Player;
+  const phone = window.Phone;
+  const settings = engine.settings;
+  const root = document.createElement("div");
+  root.id = "ph";
+  root.innerHTML = `
+    <div class=world>
+      <div class=bgs></div><div class=shade></div>
+      <div class="rec last"><div class=disc><canvas></canvas><div class=sheen></div></div></div>
+      <div class="rec now"><div class=disc><div class=sheen></div></div></div>
+      <img class="cover last" alt=""><img class="cover now" alt=""><img class="cover lone" alt="">
+      <div class=arm></div>
+    </div>
+    <div class="stage app">
+      <div class=main>
+        <button class=open>Open Spotify ${phIcon("out", 16)}</button>
+        <button class=gear aria-label=Settings>${phIcon("settings", 26)}</button>
+        <button class=vinyl aria-label="Show or hide the cover"></button>
+        <div class=names><b class=title></b><span class=album></span></div>
+        <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div><div class=times><span></span><span></span></div></div>
+        <div class=controls><button data-do=back aria-label="Previous song">${phIcon("prev", 30)}</button><button class=play data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 30)}</button></div>
+        <a class=credit>Data provided by Discogs</a>
+        <div class=foot><button class=choose>${phIcon("disc")}Choose vinyl</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
+      </div>
+      <div class=empty><b>Nothing is playing</b><span>Play something in Spotify and its record shows up here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
+      <div class=dim></div>
+      <div class="sheet pick" role=dialog aria-label="Choose the vinyl"><h2>Choose the vinyl</h2><h3>Real</h3><div class="row real"></div><p class=note></p><h3>Made up from the cover</h3><div class="row made"></div></div>
+      <div class="sheet options" role=dialog aria-label=Settings><h2>Settings</h2>
+        <div class=set><span>Lock screen</span><button class=switch role=switch aria-label="Lock screen"><i></i></button></div>
+        <div class=set><span>Clock size</span><span class=seg data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></span></div>
+        <div class=set><span>Lyrics</span><span class=seg data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></span></div>
+        <div class=set><span>Tonearm</span><span class=seg data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></span></div>
+        <div class=set><span>Discogs token</span><button class=token></button></div>
+      </div>
+      <form class="sheet key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
+        <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
+        <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
+        <input type=password autocomplete=off autocapitalize=off spellcheck=false placeholder="Paste the token" aria-label="Discogs token"><button class=save>Save</button>
+        <p class=small>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.</p></form>
+      <div class=setup><h1>Spinyl</h1><p>The real record of the album you play, spinning with the music.</p>
+        <div class=step data-step=listener><b>See what Spotify plays</b><span>Turn on notification access for Spinyl. Android only tells apps with that access what is playing. Spinyl reads nothing else from your notifications.</span><button>Turn on</button><button class=blocked>It's greyed out</button></div>
+        <div class=step data-step=overlay><b>Show the lock screen</b><span>Let Spinyl appear on top of other apps, so it can open when the screen turns off.</span><button>Turn on</button></div>
+        <div class=step data-step=token><b>Find more records</b><span>Add a free Discogs token. Without it only the Cover Art Archive is searched, and far fewer albums have a photo there.</span><button>Add token</button></div>
+        <button class=done>Start</button></div>
+    </div>
+    <div class="stage lyr">
+      <div class=words></div><p class=none></p>
+      <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
+    </div>
+    <div class="stage lock">
+      ${[0, 1, 2, 3].map((i) => `<div class="face ${i < 2 ? "a" : "g"}"></div><div class="day ${i === 3 ? "ink" : ""}"></div>`).join("")}
+      ${[0, 1].map(() => "<div class=song><b class=title></b><span class=album></span><div class=bar><i></i></div></div>").join("")}
+      <div class=name><b class=title></b></div>
+      <div class=player><svg class=wave width=212 height=56 viewBox="0 0 212 56"></svg><img alt=""><div class=both><span></span></div>
+        <button data-do=back aria-label="Previous song">${phIcon("prev", 17)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 17)}</button></div>
+      <div class=out>${phIcon("up", 18)}<span>Swipe up for home</span></div>
+      <a class=credit>Data provided by Discogs</a>
+    </div>
+    <div class=toast role=status></div>`;
+  document.body.append(root);
+  const $ = (s, from = root) => from.querySelector(s);
+  const all = (s, from = root) => [...from.querySelectorAll(s)];
+  const [world, app, lyr, lock] = [".world", ".app", ".lyr", ".lock"].map((s) => $(s));
+  const [lastRec, nowRec] = all(".rec"), [lastCover, nowCover, lone] = all(".cover");
+  const nowDisc = $(".disc", nowRec), lastCanvas = $("canvas", lastRec);
+  const before = document.createElement("canvas"); // what the record showed until now, to fade from
+  before.className = "before";
+  nowDisc.prepend(engine.element, before);
+
+  /* ---- the arm ---- */
+  const arm = $(".arm");
+  const layer = ([l, t, w, h], extra = 0) => {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.style.cssText = `width:${w + 2 * extra}%;height:${h + 2 * extra}%;transform-origin:${((extra - l) / (w + 2 * extra)) * 100}% ${((extra - t) / (h + 2 * extra)) * 100}%`;
+    arm.append(img);
+    return { img, l: l - extra, t: t - extra };
+  };
+  const { arm: ARM, base: BASE, shadowPad } = RV_GEO;
+  const parts = [layer(BASE, shadowPad), layer(BASE), layer(ARM, shadowPad), layer(ARM)];
+  parts[0].img.src = RV_SPRITES.baseShadow;
+  parts[2].img.src = RV_SPRITES.armShadow;
+  parts[0].img.style.opacity = 0.5;
+  function drawArm(box, pivot, angle, lift) {
+    place(arm, box, 300);
+    parts.forEach(({ img, l, t }, n) => {
+      const high = n === 2 ? lift * 1.6 : 0; // the shadow drifts away from a lifted arm
+      const [dx, dy] = [[3, 3.6], [0, 0], [1.4 + high, 1.8 + high * 1.25], [0, 0]][n];
+      img.style.left = `${pivot[0] + l + dx}%`;
+      img.style.top = `${pivot[1] + t + dy}%`;
+      if (n > 1) img.style.transform = `rotate(${angle.toFixed(3)}deg) scale(${n === 3 ? 1 + lift * 0.012 : 1})`;
+    });
+    parts[2].img.style.opacity = 0.5 - lift * 0.16;
+  }
+
+  /* ---- movements ---- */
+  const moves = {}; // name -> { from, to, start, time }
+  const NEXT = Infinity; // as a start: with the next frame, so a slow one before it takes nothing away from the movement
+  const value = (name) => {
+    const m = moves[name];
+    if (!m) return 0;
+    return phMix(m.from, m.to, m.time ? PH_EASE((clock - m.start) / m.time) : 1);
+  };
+  const running = (name) => !!moves[name]?.time && clock < moves[name].start + moves[name].time;
+  const go = (name, to, time = 0) => {
+    if (moves[name]?.to === to && time) return;
+    clock = performance.now();
+    moves[name] = { from: time ? value(name) : to, to, start: NEXT, time };
+    draw();
+  };
+  const jump = (name, to) => go(name, to, 0);
+  let clock = performance.now();
+  let frame = 0;
+  const draw = () => { frame ||= requestAnimationFrame(step); };
+
+  /* ---- what is shown ---- */
+  let mode = "app"; // or "lock"
+  let has = { listener: true, overlay: true, lock: false, dark: true, h24: true }; // what Android says
+  let sheet = null;
+  let lyricsOn = false;
+  let type = { from: 0, to: 0, time: 0, waiting: 0 };
+  let song = null; // the one that plays
+  let albumShown = ""; // the album whose cover is on screen
+  let photoSeen = "";
+  let zoom = 1;
+  let up = true; // whether the lock screen is upright
+  const look = (key, other) => settings.get("phone-" + key) || other;
+  jump("vinyl", 0);
+  jump("slide", 1);
+  jump("way", 1);
+
+  /* ---- the pose, from all the numbers ---- */
+  const place = (el, [x, y, s], own) => { el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${(s / own).toFixed(5)})`; };
+  const centered = (box, upright) => [box[0] - (upright ? 180 : 390), box[1] - (upright ? 390 : 180), box[2]];
+  const lift = { from: PH_REST, start: 0, time: 0, over: false, at: PH_REST };
+  const share = () => Math.max(0, Math.min(1, player.getProgress() / (player.getDuration() || 1)));
+  // It waits on its rest while the music is paused and until there is a record to play
+  const armTo = () => (drag ? drag.share : player.isPlaying() && moves.vinyl.to === 1 && !leaving ? share() : PH_REST);
+  function armNow() {
+    const to = armTo();
+    if (lift.time) {
+      const k = (clock - lift.start) / lift.time;
+      if (k < 1) {
+        const e = PH_EASE(k), high = Math.sin(Math.PI * e), p = phMix(lift.from, to, e);
+        lift.at = lift.over ? p * (1 - high) - 0.3 * high : p;
+        return [lift.at, high];
+      }
+      lift.time = 0;
+    }
+    if (Math.abs(to - lift.at) > 0.012 && !drag) {
+      Object.assign(lift, { from: lift.at, start: clock, time: 900, over: false });
+      draw();
+      return [lift.at, 0];
+    }
+    lift.at = to;
+    return [to, drag ? 0.6 : 0];
+  }
+  const swing = () => Object.assign(lift, { from: lift.at, start: NEXT, time: 900, over: true }); // off the record and back onto it
+
+  function pose() {
+    const [p, high] = armNow();
+    if (mode === "lock") {
+      const e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
+      const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)];
+      return {
+        a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
+        record: centered(phMix(a.record, b.record, e), up), pivot: phMix(a.pivot, b.pivot, e), cover: centered(phMix(a.cover || a.away, b.cover || b.away, e), up),
+        covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e), ground: 1 - phMix(+(type.from === 3), +(type.to === 3), e),
+      };
+    }
+    const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
+    const V = (box) => centered(box, true), [x, y, s] = PH_APP.cover;
+    const record = phMix(phMix(phMix(V(PH_APP.alone), V([x, y + 0.66 * s, s]), c), V(PH_APP.list), h), beside, r), on = c * (1 - h);
+    return {
+      p, high, record, up: true, half: phMix(180, 390, r), turn: 90 * r * value("way"), ground: 1, r, h,
+      pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
+      // Beside the lyrics and over the list there is no room for the cover, so it goes out again
+      cover: phMix([-330 - 180, y - 390, s], V(PH_APP.cover), on * (1 - r)), covered: on * (1 - r),
+    };
+  }
+
+  const show = (el, op) => {
+    el.style.opacity = op.toFixed(3);
+    el.style.visibility = op > 0.004 ? "visible" : "hidden";
+  };
+  function step(now) {
+    frame = 0;
+    clock = now;
+    for (const m of [...Object.values(moves), lift]) if (m.start === NEXT) m.start = now;
+    const q = pose(), d = value("vinyl"), s = value("slide"), fade = value("photo");
+    const scale = mode === "lock" && !up ? Math.min(innerWidth / 780, innerHeight / 360) : Math.min(innerWidth / 360, innerHeight / 780);
+    world.style.transform = `rotate(${q.turn.toFixed(3)}deg) scale(${scale})`;
+    for (const [el, size] of [[app, "translate(-50%,-50%) "], [lock, "translate(-50%,-50%) "]]) el.style.transform = `${size}scale(${scale})`;
+    lyr.style.transform = `translate(-50%,-50%) rotate(${90 * value("way")}deg) scale(${scale})`;
+    lock.classList.toggle("side", !up);
+    lock.style.width = up ? "360px" : "780px";
+    lock.style.height = up ? "780px" : "360px";
+    root.classList.toggle("side", mode === "lock" && !up);
+
+    // While a new album comes in from the right, the last one goes out to the left
+    const box = q.record, edge = Math.min(box[0], q.covered ? q.cover[0] : box[0]);
+    const goes = -(box[0] + box[2] + q.half + 40) * s, comes = (q.half - edge + 40) * (1 - s), beside = (b, by) => [b[0] + by, b[1], b[2]];
+    // The cover on its own is in the middle, and the record comes out from under it
+    const middle = (b) => { const by = (1 - d) * 0.33 * box[2] * q.covered; return q.up && !(mode === "lock" && !up) ? [b[0], b[1] + by, b[2]] : [b[0] + by, b[1], b[2]]; };
+    const cover = middle(q.cover), under = phMix(box, phMix(cover, box, d), q.covered);
+    place(nowRec, beside(under, comes), 300);
+    show(nowRec, phMix(d, Math.min(1, d * 6), q.covered));
+    place(nowCover, beside(cover, comes), 300);
+    show(nowCover, q.covered > 0 ? 1 : 0);
+    const small = 0.8 * box[2];
+    place(lone, beside([box[0] + 0.1 * box[2], box[1] + 0.1 * box[2], small], comes), 300);
+    show(lone, song ? (1 - d) * (1 - Math.min(1, q.covered * 3)) : 0);
+    show(lastRec, s < 1 && !leftBare ? 1 : 0);
+    show(lastCover, s < 1 && (q.covered > 0 || leftBare) ? 1 : 0);
+    if (s < 1) {
+      place(lastRec, beside(box, goes), 300);
+      place(lastCover, beside(leftBare && !q.covered ? [box[0] + 0.1 * box[2], box[1] + 0.1 * box[2], small] : q.cover, goes - (q.covered ? 20 : 0)), 300);
+      $(".disc>canvas", lastRec).style.transform = `rotate(${lastAngle + (lastTurns ? ((now - lastSince) / 1000) * SPIN : 0)}deg)`;
+    }
+    show(before, 1 - fade);
+    if (fade < 1) before.style.transform = `rotate(${engine.getAngle()}deg)`;
+    drawArm(box, q.pivot, q.angle, q.high);
+    show(arm, song ? 1 : 0);
+    show(world.children[0], q.ground);
+    show(world.children[1], q.ground);
+    mode === "lock" ? drawLock(q) : drawApp(q);
+    drawPlace();
+    const busy = Object.keys(moves).some(running) || lift.time > 0;
+    if (!busy) settle(scale * box[2]);
+    if (type.time && !running("type")) { type = { ...type, from: type.to, time: 0 }; jump("type", 0); if (type.waiting) { type.waiting--; next(); } }
+    if (busy) draw();
+  }
+  // At rest the record gets exactly as many pixels as it has on the screen
+  let fitted = 0;
+  function settle(width) {
+    if (Math.abs(width - fitted) < 1 || !width) return;
+    fitted = width;
+    engine.fit(width);
+  }
+
+  function drawApp({ r = 0, h = 0 }) {
+    const dark = value("dim"), upright = 1 - PH_EASE(r / 0.4), words = PH_EASE((r - 0.6) / 0.4);
+    const main = $(".main", app);
+    show(main, song ? upright * (1 - PH_EASE(h * 2)) : 0);
+    show($(".empty", app), !song && !setupOpen ? 1 : 0);
+    show($(".dim", app), dark * 0.45);
+    $(".pick", app).style.transform = `translateY(${-400 * h}px)`;
+    $(".options", app).style.transform = `translateY(${-368 * value("options")}px)`;
+    $(".key", app).style.transform = `translateY(${-680 * value("key")}px)`;
+    for (const [name, at] of [[".pick", h], [".options", value("options")], [".key", value("key")]]) $(name, app).style.visibility = at > 0 ? "visible" : "hidden";
+    show(lyr, words);
+  }
+
+  /* ---- the lock screen's text ---- */
+  const faces = all(".face", lock), days = all(".day", lock), songs = all(".song", lock), [nameEl, playerEl, outEl] = [".name", ".player", ".out"].map((s) => $(s, lock));
+  const INK = [76, 76, 66];
+  const put = (el, x, y, width, op, size = 1) => {
+    show(el, op);
+    if (op <= 0.004) return;
+    el.style.width = `${width}px`;
+    el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${size.toFixed(4)})`;
+  };
+  function putClock(i, [face, x, y, width, size, ink], op, dayOp) {
+    const middle = up || i > 1;
+    for (const el of [faces[i], days[i]]) el.classList.toggle("mid", middle);
+    put(faces[i], x, y, width, op, face === "a" ? size / 72 : size);
+    put(days[i], x, face === "a" ? y + size * 1.08 + 3 : y + 176 * size + 10, width, op * dayOp);
+    if (face === "g") faces[i].style.color = days[i].style.color = has.dark ? `rgb(${phMix([255, 255, 255], INK, ink).map(Math.round).join()})` : "#fff";
+  }
+  function putSong(el, at, op) {
+    if (op <= 0.004) return show(el, 0);
+    const [x, y, size, bar] = up ? [0, at[0], 20, at[1]] : at;
+    put(el, x, y, up ? 360 : 200, op);
+    el.style.setProperty("--size", `${size}px`);
+    const line = $(".bar", el);
+    line.style.width = `${bar}px`;
+    line.style.left = up ? `${(360 - bar) / 2}px` : 0;
+  }
+  function drawLock({ a, b, e }) {
+    const [f, t] = [type.from, type.to], k = type.time ? Math.max(0, Math.min(1, (clock - moves.type.start) / type.time)) : 1;
+    const out = f === t ? 0 : 1 - PH_EASE(k / 0.6), come = f === t ? 1 : PH_EASE((k - 0.4) / 0.6), hasDay = (i) => +(i !== 2);
+    const used = new Set();
+    // What looks the same in both types moves over. The rest cross-fades while it drifts the same way.
+    if (f === t) putClock(t, b.clock, 1, hasDay(t));
+    else if (up && a.clock[0] === b.clock[0]) putClock(t, [b.clock[0], ...phMix(a.clock.slice(1), b.clock.slice(1), e)], 1, hasDay(f) && hasDay(t) ? 1 : hasDay(f) ? out : come);
+    else {
+      const d = Math.max(-14, Math.min(14, b.clock[2] - a.clock[2])), by = (c, m) => [c[0], c[1], c[2] + m, ...c.slice(3)];
+      putClock(f, by(a.clock, d * e), out, hasDay(f));
+      putClock(t, by(b.clock, -d * (1 - e)), come, hasDay(t));
+      used.add(f);
+    }
+    faces.forEach((el, i) => { if (i !== t && !used.has(i)) show(el, 0), show(days[i], 0); });
+    const drift = (at, m) => { const v = [...at]; v[up ? 0 : 1] += m; return v; };
+    songs.forEach((el, i) => {
+      const [here, there] = [i === t && b.song, i === f && a.song];
+      if (here && a.song && f !== t) putSong(el, phMix(a.song, b.song, e), 1);
+      else if (here) putSong(el, drift(b.song, -14 * (1 - e) * +(f !== t)), come);
+      else if (there && !b.song) putSong(el, drift(a.song, 14 * e), out);
+      else show(el, 0);
+    });
+    const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
+    name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
+    const calm = b.player ? [b, come, 10 * (1 - e) * +(f !== t)] : a.player ? [a, out, 10 * e] : null;
+    if (calm) {
+      put(playerEl, calm[0].player[0], calm[0].player[1] + calm[2], 212, calm[1]);
+      put(outEl, calm[0].out[0], calm[0].out[1] + calm[2], calm[0].out[2], calm[1]);
+      outEl.style.color = has.dark ? `rgb(${INK.join()})` : "#fff";
+    } else show(playerEl, 0), show(outEl, 0);
+    // The Discogs line is under the song, clear of everything in all types
+    const credit = $(".credit", lock);
+    credit.style.top = `${up ? [752, 752, (b.name?.[1] || 0) + 26, 752][t] : 334}px`;
+    credit.style.color = t === 3 && has.dark ? `rgb(${INK.join()})` : "#fff";
+    credit.style.opacity = f === t ? "" : 0;
+  }
+  function next() {
+    if (type.time) { type.waiting = Math.min(2, type.waiting + 1); return; }
+    to((type.to + 1) % 4);
+  }
+  function to(i) {
+    if (i === type.to || type.time) return;
+    jump("type", 0);
+    go("type", 1, 900);
+    type = { ...type, from: type.to, to: i, time: 900 };
+    tellScreen();
+  }
+  // Samsung draws the notification icons in its own status bar, so that one shows on type 4
+  const tellScreen = () => phone.send("screen", { bars: mode === "lock" ? type.to === 3 : !lyricsOn, dark: mode === "lock" && has.dark, awake: lyricsOn && mode === "app", turned: lyricsOn && mode === "app", wallpaper: mode === "lock" });
+
+  /* ---- the song's place ---- */
+  let drag = null; // { share } while the line is dragged
+  function drawPlace() {
+    const at = drag ? drag.share : share(), total = player.getDuration();
+    for (const bar of all(".bar i")) bar.style.width = `${(at * 100).toFixed(2)}%`;
+    const [gone, whole] = all(".times span");
+    const [a, b] = [phTime(at * total), phTime(total)];
+    if (gone.textContent !== a) gone.textContent = a;
+    if (whole.textContent !== b) whole.textContent = b;
+    $(".line").setAttribute("aria-valuetext", `${a} of ${b}`);
+  }
+  const line = $(".line");
+  const shareAt = (e) => { const r = $(".bar", line).getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  const endDrag = (keep) => {
+    if (!drag) return;
+    const to = drag.share * player.getDuration();
+    lift.at = drag.share;
+    drag = null;
+    // Just short of the end, or letting go there skips the song
+    if (keep) player.seek(Math.max(0, Math.min(to, player.getDuration() - 2000)));
+    draw();
+  };
+  line.addEventListener("pointerdown", (e) => { line.setPointerCapture(e.pointerId); drag = { share: shareAt(e) }; draw(); });
+  line.addEventListener("pointermove", (e) => { if (drag) drag.share = shareAt(e), draw(); });
+  line.addEventListener("pointerup", () => endDrag(true));
+  line.addEventListener("pointercancel", () => endDrag(false));
+  line.addEventListener("keydown", (e) => { const by = { ArrowRight: 5000, ArrowLeft: -5000 }[e.key]; if (by) player.seek(Math.max(0, player.getProgress() + by)); });
+  setInterval(() => { if (!document.hidden && song) draw(); }, 500);
+
+  /* ---- controls ---- */
+  const act = {
+    toggle() { const on = !player.isPlaying(); engine.expect(on); on ? player.play() : player.pause(); },
+    next: () => player.next(),
+    back: () => player.back(),
+  };
+  for (const b of all("[data-do]")) b.addEventListener("click", () => act[b.dataset.do]());
+  function drawPlaying() {
+    const icon = player.isPlaying() ? "pause" : "play";
+    if (root.dataset.icon === icon) return;
+    root.dataset.icon = icon;
+    for (const b of all("[data-do=toggle]")) b.innerHTML = phIcon(icon, b.closest(".player") ? 18 : 30);
+    root.classList.toggle("playing", icon === "pause");
+  }
+
+  /* ---- words that change: the old ones go left, the new ones come from the right ---- */
+  function say(el, text) {
+    if (el.dataset.text === text) return;
+    const had = el.dataset.text;
+    el.dataset.text = text;
+    const now = document.createElement("span");
+    now.textContent = text;
+    for (const old of [...el.children].slice(0, -1)) old.remove();
+    const old = el.lastElementChild;
+    el.append(now);
+    if (!old || !had || document.hidden) return void old?.remove();
+    old.className = "gone";
+    old.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0, transform: "translateX(-40px)" }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
+    now.animate([{ opacity: 0, transform: "translateX(40px)" }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
+  }
+
+  /* ---- a new song: the last record goes with its cover once the next one is ready, or after a moment ---- */
+  let leaving = 0, leftBare = false, lastAngle = 0, lastTurns = false, lastSince = 0;
+  const PATIENCE_COVER = 900;
+  const uriOf = () => player.data.item?.uri || "";
+  function songChanged() {
+    const item = player.data.item;
+    if (!item) {
+      song = null;
+      closeAll();
+      setLyrics(false);
+      clearTimeout(leaving);
+      leaving = 0;
+      return draw();
+    }
+    const m = item.metadata, first = !song, other = song?.uri !== item.uri;
+    song = { uri: item.uri, album: m.album_uri, art: m.image_url };
+    for (const el of all(".title")) say(el, m.title);
+    for (const el of all(".album")) say(el, m.album_title);
+    say($(".both span", playerEl), `${m.title} • ${item.artists}`);
+    if (first) { albumShown = song.album; setCover(song.art); setGround(); }
+    else if (song.album !== albumShown) {
+      loadCover(song.art);
+      if (!leaving) leaving = setTimeout(() => slide(false), PATIENCE_COVER);
+    } else if (song.art && nowCover.dataset.src !== song.art) setCover(song.art), setGround();
+    else if (leaving) clearTimeout(leaving), leaving = 0; // back to the album that is still there
+    if (other && lyricsOn) readLyrics();
+    if (other && sheet === "list") closeAll();
+    draw();
+  }
+  const loadCover = (url) => { if (url) { const i = new Image(); i.src = url; return i.decode().catch(() => {}); } };
+  function setCover(url) {
+    for (const img of [nowCover, lone, $("img", playerEl)]) {
+      if (url) img.src = url; else img.removeAttribute("src");
+      img.dataset.src = url || "";
+    }
+    $("img", playerEl).style.visibility = url ? "" : "hidden";
+  }
+  // ready: the next record is known, and is put in place right after this
+  function slide(ready) {
+    clearTimeout(leaving);
+    leaving = 0;
+    if (!song) return;
+    leftBare = moves.vinyl.to === 0;
+    lastCanvas.width = lastCanvas.height = engine.element.width;
+    lastCanvas.getContext("2d").drawImage(engine.element, 0, 0);
+    [lastAngle, lastTurns, lastSince] = [engine.getAngle(), player.isPlaying(), performance.now()];
+    lastCover.src = nowCover.dataset.src || "";
+    albumShown = song.album;
+    setCover(song.art);
+    setGround();
+    jump("vinyl", ready ? 1 : 0);
+    jump("slide", 0);
+    go("slide", 1, 900);
+    swing();
+  }
+
+  /* ---- the background: the colors of the cover, or of the record too if the cover has only one ---- */
+  const grounds = $(".bgs");
+  let ground = 0;
+  async function setGround(withRecord) {
+    const mine = ++ground, art = song?.art, cover = art && (await rvLoadArtwork(art));
+    if (mine !== ground || !song) return;
+    const record = withRecord || (moves.vinyl.to === 1 && !engine.getState().late ? engine.element : null);
+    const made = cover && rvPaintBackground(cover, record);
+    if (cover) paintPlayer(cover);
+    if (!made) return;
+    borrows = made.usesRecord && !record;
+    made.canvas.className = "in";
+    grounds.append(made.canvas);
+    setTimeout(() => { while (grounds.children.length > 1 && grounds.lastElementChild !== grounds.firstElementChild && grounds.children.length > 1 && grounds.firstElementChild !== made.canvas) grounds.firstElementChild.remove(); }, 1300);
+  }
+  let borrows = false; // the background still waits for the record's colors
+  /* The small player's colors, and its wave */
+  let waves = ["#5b7cff", "#a3b6ff", "#dfe6ff"];
+  function paintPlayer(cover) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 48;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(cover, 0, 0, 48, 48);
+    const color = rvMainColors(x.getImageData(0, 0, 48, 48).data)[0], hue = color ? Math.round(color.hue) : 230, s = color ? 1 : 0;
+    playerEl.style.background = `linear-gradient(hsl(${hue} ${20 * s}% 25%),hsl(${hue} ${23 * s}% 9%))`;
+    waves = [`hsl(${hue} ${90 * s}% 66%)`, `hsl(${hue} ${95 * s}% 81%)`, `hsl(${hue} ${95 * s}% 94%)`];
+  }
+  const wave = $(".wave", playerEl);
+  const hump = (x0, x1, high, start, speed, op, color, t) => {
+    let d = `M${x0} 56`;
+    for (let i = 0; i <= 40; i++) {
+      const u = i / 40, edge = Math.sin(Math.PI * u) ** 1.6, y = edge * high * (0.62 + 0.38 * Math.sin(u * 9 + start + t * speed));
+      d += `L${(x0 + (x1 - x0) * u).toFixed(1)} ${(56 - Math.max(0.3 * edge, y)).toFixed(2)}`;
+    }
+    return `<path d="${d}L${x1} 56Z" fill="${color}" opacity=${op} />`;
+  };
+  let waved = 0, waving = 0;
+  setInterval(() => {
+    if (mode !== "lock" || type.to !== 3 || document.hidden || (waved && !player.isPlaying())) return;
+    waved = 1;
+    const t = (waving += 1 / 20) * 1.35;
+    wave.innerHTML = hump(56, 178, 8, 0, 1.1, 0.75, waves[0], t) + hump(58, 126, 8, 2.2, -0.8, 0.8, waves[1], t) + hump(84, 176, 8, 4, 0.9, 0.75, waves[1], t) + hump(46, 172, 4, 1, -1.2, 0.85, waves[2], t);
+  }, 50);
+
+  /* ---- the engine has news: another photo, another note ---- */
+  function refresh() {
+    const state = engine.getState(), here = state.onDisc !== "none" && !state.late;
+    if (engine.element.dataset.photo !== photoSeen) {
+      photoSeen = engine.element.dataset.photo;
+      // Another vinyl of the same album fades in over the last one. That one was copied when it was painted.
+      if (here && moves.vinyl.to === 1 && !running("slide") && before.width > 1) jump("photo", 0), go("photo", 1, 400);
+      else jump("photo", 1);
+      clearTimeout(copying);
+      copying = setTimeout(copy, running("photo") ? 450 : 50);
+    }
+    if (here && !leaving && albumShown === song?.album) {
+      if (moves.vinyl.to !== 1) go("vinyl", 1, 700), borrows && setGround(engine.element);
+      else if (borrows) borrows = false, setTimeout(() => setGround(engine.element), 950);
+    } else if (state.onDisc === "none" && moves.vinyl.to === 1) go("vinyl", 0, 500);
+    root.classList.toggle("discogs", state.onDisc === "discogs");
+    for (const a of all(".credit")) a.dataset.url = state.discogsUrl;
+    $(".token").textContent = state.hasToken ? "Change" : "Add";
+    if (sheet === "list") fillList();
+    drawSetup();
+    draw();
+  }
+  let copying = 0;
+  function copy() {
+    if (running("photo")) return void (copying = setTimeout(copy, 100));
+    before.width = before.height = engine.element.width;
+    before.getContext("2d").drawImage(engine.element, 0, 0);
+  }
+
+  /* ---- lyrics ---- */
+  const words = { box: $(".words", lyr), none: $(".none", lyr), of: "", lines: [], at: -1, handsOff: 0 };
+  async function readLyrics() {
+    const uri = uriOf();
+    if (words.of === uri && !words.failed) return;
+    Object.assign(words, { of: uri, lines: [], at: -1, synced: false, failed: false });
+    words.box.replaceChildren();
+    words.none.textContent = "";
+    const waiting = setTimeout(() => { if (words.of === uri) words.none.textContent = "Looking for the lyrics…"; }, 600);
+    const found = await engine.getLyrics(uri);
+    clearTimeout(waiting);
+    if (words.of !== uri) return;
+    words.failed = !found;
+    words.synced = !!found?.synced;
+    words.lines = found?.lines || [];
+    words.none.textContent = words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.";
+    words.box.append(...words.lines.map((l) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dir = "auto";
+      b.textContent = l.text;
+      b.disabled = !words.synced;
+      b.addEventListener("click", () => { player.seek(l.at); words.handsOff = 0; follow(); });
+      return b;
+    }));
+    if (found?.by && words.lines.length) words.box.append(phEl(`<p>Lyrics from ${found.by}</p>`));
+    words.box.classList.toggle("plain", !words.synced);
+    words.box.scrollTop = 0;
+    follow();
+  }
+  function follow() {
+    if (!lyricsOn || !words.synced || !words.lines.length) return;
+    const at = player.getProgress() + 150;
+    let n = -1;
+    while (n + 1 < words.lines.length && words.lines[n + 1].at <= at) n++;
+    if (n === words.at && !words.handsOff) return;
+    const first = words.at < 0, lines = all("button", words.box);
+    if (n !== words.at) lines.forEach((b, i) => { b.classList.toggle("was", i < n); b.classList.toggle("now", i === n); });
+    words.at = n;
+    if (performance.now() < words.handsOff) return;
+    words.handsOff = 0;
+    const line = lines[Math.max(0, n)], middle = look("lyrics", "edge") === "edge" ? 143 : 180;
+    words.box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - middle, behavior: first ? "instant" : "smooth" });
+  }
+  setInterval(() => { if (!document.hidden) follow(); }, 100);
+  words.box.addEventListener("touchmove", () => { words.handsOff = performance.now() + 4000; }, { passive: true });
+  function setLyrics(on) {
+    if (on === lyricsOn) return;
+    lyricsOn = on;
+    if (on) closeAll(), jump("way", 1), readLyrics();
+    go("lyrics", on ? 1 : 0, 1000);
+    tellScreen();
+  }
+  $(".foot .words").addEventListener("click", () => setLyrics(true));
+  $(".close", lyr).addEventListener("click", () => setLyrics(false));
+
+  /* ---- sheets ---- */
+  function openSheet(name) {
+    sheet = name;
+    go("list", name === "list" ? 1 : 0, 700);
+    go("options", name === "options" ? 1 : 0, 500);
+    go("key", name === "key" ? 1 : 0, 500);
+    go("dim", name && name !== "list" ? 1 : 0, 500);
+    if (name === "list") listOf = "", fillList();
+    if (name !== "key") $("input").blur();
+    drawOptions();
+  }
+  const closeAll = () => { if (sheet) openSheet(null); };
+  $(".choose").addEventListener("click", () => openSheet("list"));
+  $(".gear").addEventListener("click", () => openSheet("options"));
+  $(".dim").addEventListener("click", closeAll);
+  $(".vinyl").addEventListener("click", () => {
+    if (sheet) return closeAll();
+    const on = moves.cover?.to !== 1;
+    settings.set("phone-cover", on ? "1" : "");
+    go("cover", on ? 1 : 0, 900);
+  });
+  jump("cover", settings.get("phone-cover") ? 1 : 0);
+  app.addEventListener("pointerdown", (e) => { // with the list open, a tap above it closes it
+    if (sheet === "list" && !e.target.closest(".sheet")) e.preventDefault(), closeAll();
+  });
+  for (const el of all(".sheet")) { // pulled down, it closes
+    let y = null;
+    el.addEventListener("pointerdown", (e) => { y = e.target.closest(".row, input") ? null : e.clientY; });
+    el.addEventListener("pointerup", (e) => { if (y !== null && e.clientY - y > 50) closeAll(); y = null; });
+  }
+
+  /* The vinyls to choose from */
+  const tile = (picture, name, on, act) => {
+    const b = phEl(`<button class=tile aria-pressed=${on}><span class=round></span><span class=what></span></button>`);
+    if (picture.startsWith("<")) $(".round", b).innerHTML = picture;
+    else if (picture) $(".round", b).append(Object.assign(new Image(), { src: picture, alt: "" }));
+    $(".what", b).textContent = name;
+    b.addEventListener("click", act);
+    return b;
+  };
+  const picker = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  picker.addEventListener("change", () => { const f = picker.files[0]; picker.value = ""; if (f) engine.useOwnPhoto(f); });
+  root.append(picker);
+  let listOf = "";
+  const pressed = new Map(); // small pictures of the made-up ones
+  function fillList() {
+    const { records, now: at, searching } = engine.getRecords(), state = engine.getState(), made = choices[pick]?.made || "";
+    const key = [song?.album, at, made, state.source, searching, state.note, ...records.map((r) => r.key + r.url.length)].join("|");
+    if (key === listOf) return;
+    listOf = key;
+    const real = $(".real"), left = real.scrollLeft;
+    const tiles = records.map((r) => tile(r.url, r.name, r.key === at, () => engine.showRecord(r.key)));
+    if (state.source === "own") tiles.unshift(tile(choices[pick].url, "Your photo", true, () => {}), tile(phIcon("close", 26), "Remove it", false, () => engine.removeOwnPhoto()));
+    if (searching && !records.length) tiles.push(tile("<i class=load></i>", "Looking…", false, () => {}));
+    tiles.push(tile(phIcon("find", 26), "Find a photo", false, () => phone.send("open", engine.getState().find)), tile(phIcon("photo", 26), "My photo", false, () => picker.click()));
+    real.replaceChildren(...tiles);
+    real.scrollLeft = left;
+    $(".pick .note").textContent = state.note || "";
+    fillMade(made);
+  }
+  async function fillMade(now) {
+    const album = song?.album, box = $(".row.made");
+    if (box.dataset.of !== album) box.replaceChildren(), (box.dataset.of = album), pressed.clear();
+    if (!box.children.length) {
+      const designs = await designsFor(readSong()).catch(() => null);
+      if (!designs || song?.album !== album || box.children.length) return;
+      box.append(...designs.map((d) => {
+        const b = tile("", d.made.split(":")[0].replace(/^./, (c) => c.toUpperCase()), false, () => wearMade(d.made));
+        b.dataset.style = d.made.split(":")[0];
+        return b;
+      }));
+      // One after the other, so nothing stutters
+      (async () => { for (const b of [...box.children]) { if (box.dataset.of !== album) return; const url = await designed?.small(b.dataset.style + ":0").catch(() => ""); if (url && box.dataset.of === album) $(".round", b).append(Object.assign(new Image(), { src: url, alt: "" })); } })();
+    }
+    now = choices[pick]?.made || "";
+    for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.style === now.split(":")[0]));
+  }
+  // The engine only lists the made-up ones next to a real one if that doesn't suit the cover
+  async function wearMade(made) {
+    if (choices[pick]?.own) return tell("Remove your photo first, then choose another vinyl.");
+    if (!choices.some((c) => c.made)) {
+      const album = song.album, designs = await designsFor(readSong()).catch(() => null);
+      if (!designs || song?.album !== album) return;
+      const now = choices[pick];
+      choices = [...designs, ...choices];
+      pick = Math.max(0, choices.indexOf(now));
+    }
+    engine.setDesign(made);
+  }
+
+  /* The settings */
+  function drawOptions() {
+    const on = has.lock && has.overlay;
+    $(".switch").setAttribute("aria-checked", String(on));
+    for (const group of all(".seg")) {
+      const now = look(group.dataset.key, { clock: "1", lyrics: "edge", arm: "silver" }[group.dataset.key]);
+      for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
+    }
+    const finish = RV_SPRITES[look("arm", "silver")] || RV_SPRITES.silver;
+    if (parts[3].img.src !== finish.arm) (parts[1].img.src = finish.base), (parts[3].img.src = finish.arm);
+    lyr.classList.toggle("edge", look("lyrics", "edge") === "edge");
+  }
+  for (const group of all(".seg")) group.addEventListener("click", (e) => { if (!e.target.value) return; settings.set("phone-" + group.dataset.key, e.target.value); drawOptions(); draw(); });
+  $(".switch").addEventListener("click", () => phone.send("lock", !(has.lock && has.overlay)));
+  $(".token").addEventListener("click", () => openSheet("key"));
+  $(".site").addEventListener("click", () => phone.send("open", "https://www.discogs.com/settings/developers"));
+  $(".key").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("input", e.currentTarget), token = input.value.trim();
+    if (!token) return;
+    input.value = "";
+    engine.setToken(token);
+    closeAll();
+    refresh();
+  });
+
+  /* ---- the first start ---- */
+  let setupOpen = false;
+  function drawSetup() {
+    const token = !!settings.get("token"), done = { listener: has.listener, overlay: has.overlay && has.lock, token };
+    setupOpen = mode === "app" && (!has.listener || !settings.get("phone-started"));
+    root.classList.toggle("starting", setupOpen);
+    for (const s of all(".step")) s.classList.toggle("ok", done[s.dataset.step]);
+    $(".done").disabled = !has.listener;
+  }
+  for (const s of all(".step")) s.querySelector("button").addEventListener("click", () => (s.dataset.step === "token" ? openSheet("key") : phone.send(s.dataset.step === "overlay" ? "lock" : "listener", true)));
+  // Android keeps this access from apps that didn't come from a store until it is allowed on the app's own page
+  $(".blocked").addEventListener("click", () => { phone.send("appInfo"); });
+  $(".done").addEventListener("click", () => { settings.set("phone-started", "1"); drawSetup(); draw(); });
+  for (const b of all(".open")) b.addEventListener("click", () => phone.send("spotify"));
+  for (const a of all(".credit")) a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); phone.send("open", a.dataset.url); });
+
+  /* ---- the lock screen under the finger: a tap for the next type, up for the home screen ---- */
+  let touch = null;
+  const pull = (y, time) => { lock.style.transition = world.style.transition = time ? `translate ${time}ms ease-out, opacity ${time}ms` : ""; lock.style.translate = `0 ${-y}px`; lock.style.opacity = 1 - Math.min(0.7, y / 260); };
+  root.addEventListener("pointerdown", (e) => { if (mode === "lock" && !e.target.closest("button, a")) touch = { x: e.clientX, y: e.clientY, at: performance.now() }; });
+  root.addEventListener("pointermove", (e) => { if (touch && touch.y - e.clientY > 12) pull((touch.y - e.clientY) * 0.5); });
+  root.addEventListener("pointerup", (e) => {
+    if (!touch) return;
+    const [dx, dy, time] = [e.clientX - touch.x, e.clientY - touch.y, performance.now() - touch.at];
+    touch = null;
+    if (Math.hypot(dx, dy) < 12 && time < 600) return next();
+    if (dy < -70 && -dy > Math.abs(dx)) return pull(160, 220), phone.send("home");
+    pull(0, 220);
+  });
+  root.addEventListener("pointercancel", () => { if (touch) touch = null, pull(0, 220); });
+
+  /* ---- time ---- */
+  function drawClock() {
+    const now = new Date(), hours = has.h24 ? now.getHours() : now.getHours() % 12 || 12, minutes = String(now.getMinutes()).padStart(2, "0");
+    const h = has.h24 ? String(hours).padStart(2, "0") : String(hours), day = now.toLocaleDateString(navigator.language, { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
+    faces.forEach((el, i) => { const text = i < 2 ? `${h}:${minutes}` : `${h}<br>${minutes}`; if (el.dataset.t !== text) (el.dataset.t = text), (el.innerHTML = text); });
+    for (const el of days) if (el.textContent !== day) el.textContent = day;
+  }
+  setInterval(drawClock, 1000);
+  drawClock();
+
+  /* ---- Android ---- */
+  let toastTimer = 0;
+  Object.assign(phone, {
+    onNote(text) {
+      const el = $(".toast");
+      el.textContent = text;
+      el.classList.add("on");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("on"), 4500);
+    },
+    /* What Android allows and how the phone is set: see Page.kt */
+    setPhone(now) {
+      has = { ...has, ...now };
+      drawOptions();
+      drawSetup();
+      drawClock();
+      draw();
+    },
+    /* The page is in the app or over the lock screen. A new lock screen starts with the first type. */
+    setMode(now, fresh) {
+      if (now === "lock" && (fresh || mode !== "lock")) (type = { from: 0, to: 0, time: 0, waiting: 0 }), jump("type", 0), pull(0);
+      if (now !== mode) {
+        closeAll();
+        for (const name of ["list", "options", "key", "dim", "lyrics"]) jump(name, 0);
+        lyricsOn = false;
+      }
+      mode = now;
+      root.dataset.mode = mode;
+      drawSetup();
+      tellScreen();
+      resized();
+    },
+    /* The unlock screen was closed again */
+    stayed: () => pull(0, 220),
+    /* The Back key. false: Android does what it always does. */
+    back() {
+      if (mode === "lock") return type.to > 0 && to(type.to - 1), true;
+      if (sheet === "key" && !setupOpen) return openSheet("options"), true;
+      if (sheet) return closeAll(), true;
+      if (lyricsOn) return setLyrics(false), true;
+      return false;
+    },
+    /* The phone lies on its other side: the lyrics turn with it */
+    tilt(flipped) { if (lyricsOn) go("way", flipped ? -1 : 1, 700); },
+  });
+  function resized() {
+    up = innerHeight >= innerWidth;
+    draw();
+  }
+  addEventListener("resize", resized);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    drawClock();
+    const state = engine.getState();
+    // Without a connection meanwhile, for example with the screen off
+    if (song && state.onDisc === "none" && !state.searching) engine.onSwitch(true);
+    else engine.onShown();
+    draw();
+  });
+
+  player.addEventListener("songchange", songChanged);
+  player.addEventListener("onplaypause", () => { drawPlaying(); draw(); });
+  player.addEventListener("onprogress", draw);
+  drawPlaying();
+  drawOptions();
+  root.dataset.mode = mode;
+  drawSetup();
+  resized();
+  // The engine isn't listening yet, and neither is anyone to the first photo
+  setTimeout(() => { songChanged(); phone.send("ready"); });
+
+  return {
+    isOn: () => true,
+    isShown: () => true, // also with the screen off, so the record is there when it turns on
+    refresh,
+    // The last album's record is still on: the next one is loaded and goes on right after this
+    async putAway() { if (song && albumShown !== song.album) await loadCover(song.art), slide(true); },
+    getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }),
+  };
+}

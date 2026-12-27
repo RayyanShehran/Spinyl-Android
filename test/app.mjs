@@ -1,0 +1,132 @@
+// What the app does, in a browser: node test/app.mjs
+import { open } from "./page.mjs";
+let bad = 0;
+const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
+const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
+const last = async (o, what) => (await o.sent()).filter((m) => m.what === what).pop();
+const visible = (o, s) => o.ui((s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })), s);
+// The computer may be slow, so what has to come at some time is waited for
+const comes = async (o, s) => { for (let i = 0; i < 60; i++) { if (await visible(o, s)) return true; await o.wait(250); } return false; };
+const has = async (o, s, words) => { for (let i = 0; i < 40; i++) { if (words.test(await o.page.textContent(s))) return true; await o.wait(250); } return false; };
+const shot = (o, name) => process.env.SHOTS && o.page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+const finish = async (o, name) => { ok(name + ": no errors", !o.errors.length, o.errors.join("\n")); await o.browser.close(); };
+
+async function start() {
+  const o = await open(undefined, { started: false, token: false });
+  await o.ui(() => Phone.setPhone({ listener: false, overlay: false, lock: false }));
+  await o.wait(400);
+  ok("first start shows the steps", await visible(o, ".setup"));
+  ok("it can't start without notification access", await o.page.isDisabled(".done"));
+  await shot(o, "first-start");
+  await o.page.click("[data-step=listener] button");
+  ok("the first step opens Android's settings", !!(await last(o, "listener")));
+  await o.page.click(".blocked");
+  ok("greyed out opens the app's own page", !!(await last(o, "appInfo")));
+  await o.page.click("[data-step=overlay] button");
+  ok("the second step asks for the lock screen", (await last(o, "lock"))?.value === true);
+  await o.page.click("[data-step=token] button");
+  await o.wait(700);
+  await shot(o, "token");
+  await o.ui(() => Phone.back());
+  await o.wait(700);
+  await o.ui(() => Phone.setPhone({ listener: true, overlay: true, lock: true }));
+  await o.page.click(".done");
+  await o.wait(500);
+  ok("then nothing is playing", (await visible(o, ".empty")) && !(await visible(o, ".setup")) && !(await visible(o, ".main")));
+  await shot(o, "nothing");
+  await o.play("a");
+  await o.wait(4000);
+  ok("without a token Discogs is never asked", !o.asked.some((u) => u.includes("discogs")));
+  ok("without a real record a made-up one is on", (await o.ui(() => __realVinyl.engine?.getState?.().onDisc ?? document.querySelector(".rec.now").style.opacity)) !== "none" && !(await visible(o, ".main .credit")));
+  await shot(o, "no-token");
+  await finish(o, "first start");
+}
+async function controls() {
+  const o = await open();
+  await o.play("a");
+  ok("a Discogs photo has its link", await comes(o, ".main .credit"));
+  await o.page.click(".main .credit");
+  ok("which opens the release", /discogs\.com\/release\//.test((await last(o, "open"))?.value));
+  for (const [s, what] of [["[data-do=next]", "next"], ["[data-do=back]", "back"], ["[data-do=toggle]", "pause"]]) { await o.page.click(".controls " + s); ok(`${what} is sent`, !!(await last(o, what))); }
+  await o.page.click(".controls [data-do=toggle]");
+  ok("play is sent", !!(await last(o, "play")));
+  const b = await (await o.page.$(".line .bar")).boundingBox();
+  await o.page.mouse.move(b.x + 60, b.y + 1); await o.page.mouse.down(); await o.page.mouse.move(b.x + b.width / 2, b.y + 1, { steps: 5 }); await o.page.mouse.up();
+  ok("dragging the line seeks", Math.abs((await last(o, "seek"))?.value - 100000) < 2500, JSON.stringify(await last(o, "seek")));
+  await o.wait(1200);
+  await o.page.click(".choose");
+  await o.wait(1500);
+  const tiles = await o.page.$$eval(".row.real .tile", (l) => l.map((t) => [t.textContent, t.getAttribute("aria-pressed")]));
+  ok("the list has the real vinyls", tiles.length >= 3, JSON.stringify(tiles));
+  const was = await o.ui(() => document.querySelector(".rec.now canvas").dataset.photo);
+  await o.page.click(".row.real .tile[aria-pressed=false]");
+  await o.wait(1500);
+  ok("a tap puts another one on", was !== (await o.ui(() => document.querySelector(".rec.now canvas").dataset.photo)));
+  await o.page.setInputFiles("input[type=file]", new URL("./fixtures/record.jpg", import.meta.url).pathname);
+  ok("my own photo is on", await has(o, ".row.real", /Your photo/), await o.page.textContent(".row.real"));
+  await shot(o, "own-photo");
+  await o.page.click(".row.real .tile:nth-child(2)");
+  ok("and can be removed", await has(o, ".row.real", /^(?!.*Your photo)/));
+  ok("Back closes the list", (await o.ui(() => Phone.back())) === true && (await mode(o)).sheet === null);
+  ok("Back then leaves the app", (await o.ui(() => Phone.back())) === false);
+  await o.wait(800);
+  await o.page.click(".foot .words");
+  await o.wait(1300);
+  ok("the lyrics are turned and keep the screen on", await o.ui(() => { const s = sent.filter((m) => m.what === "screen").pop().value; return s.turned && s.awake; }));
+  await o.ui(() => Phone.tilt(true)); await o.wait(900); await shot(o, "lyrics-flipped");
+  await o.ui(() => localStorage.setItem("real-vinyl:phone-lyrics", "whole"));
+  await o.page.click(".lyr .words .now ~ button");
+  ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
+  await finish(o, "controls");
+}
+async function lock(viewport, name) {
+  const o = await open(viewport);
+  await o.play("a");
+  await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); });
+  await o.wait(3500);
+  const types = [];
+  for (let i = 0; i < 4; i++) { types.push((await mode(o)).type.to); await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); }
+  ok(`${name}: taps go 1, 2, 3, 4 and around`, types.join() === "0,1,2,3" && (await mode(o)).type.to === 0, types.join());
+  for (const z of [0, 2]) for (let i = 0; i < 4; i++) {
+    await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);
+    await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
+    // Nothing covers the clock, and all of the text is on the screen
+    const wrong = await o.ui(() => {
+      const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".face" ? text : e).getBoundingClientRect() }; });
+      const words = on(".face").concat(on(".lock .song, .lock .player, .lock .name")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
+      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - 8 && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
+      return out;
+    });
+    ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
+  }
+  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2, viewport.height * 0.4, { steps: 6 }); await o.page.mouse.up();
+  ok(`${name}: a swipe up goes home`, !!(await last(o, "home")) );
+  ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === 0);
+  await finish(o, name);
+}
+async function slow() {
+  const o = await open(undefined, { delay: 2500, lyrics: false });
+  await o.play("a");
+  await o.wait(1200);
+  ok("while it searches the cover is on", await visible(o, ".cover.lone"));
+  await shot(o, "searching");
+  ok("a slow answer still brings the vinyl", (await comes(o, ".rec.now")) && !(await o.wait(900)) && !(await visible(o, ".cover.lone")));
+  await o.play("b", { position: 0 });
+  await o.wait(300);
+  await o.play("a", { position: 0 });
+  await o.wait(1500);
+  ok("a quick skip there and back keeps the vinyl", (await comes(o, ".rec.now")) && !(await visible(o, ".cover.lone")));
+  await o.page.click(".foot .words");
+  ok("a song without lyrics says so", await has(o, ".lyr .none", /No lyrics/));
+  await o.wait(1200);
+  await shot(o, "no-lyrics");
+  await o.play(null);
+  await o.wait(1500);
+  ok("Spotify gone: nothing is playing", (await visible(o, ".empty")) && !(await visible(o, ".lyr")), JSON.stringify(await mode(o)));
+  await shot(o, "spotify-gone");
+  await finish(o, "slow");
+}
+const parts = [start, controls, () => lock({ width: 360, height: 780 }, "upright"), () => lock({ width: 780, height: 360 }, "sideways"), slow];
+await Promise.all(parts.map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
+process.exitCode = bad ? 1 : 0;
