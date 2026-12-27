@@ -47,9 +47,9 @@ svg .f { fill: currentColor; stroke: none; }
 .main > * { position: absolute; }
 .main .open { left: 14px; top: 38px; padding: 10px 6px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; opacity: .9; }
 .gear { right: 10px; top: 36px; padding: 10px; opacity: .9; }
-.vinyl { left: 24px; top: 86px; width: 312px; height: 386px; }
+.vinyl { left: 24px; top: 86px; width: 312px; height: 376px; }
 .names { text-align: center; }
-.app .names { left: 20px; top: 484px; width: 320px; }
+.app .names { left: 20px; top: 476px; width: 320px; }
 .title, .album { display: block; position: relative; white-space: nowrap; }
 .title > span, .album > span { display: block; overflow: hidden; text-overflow: ellipsis; min-height: 1em; }
 .gone { position: absolute !important; inset: 0; }
@@ -61,14 +61,14 @@ svg .f { fill: currentColor; stroke: none; }
 .line .bar { height: 4px; }
 .line .bar i::after { content: ""; position: absolute; right: -6px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
 .times { display: flex; justify-content: space-between; margin-top: 9px; font-size: 11px; color: rgb(255 255 255 / .78); font-variant-numeric: tabular-nums; }
-.controls { left: 66px; top: 588px; width: 228px; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+.controls { left: 66px; top: 602px; width: 228px; height: 56px; display: flex; align-items: center; justify-content: space-between; }
 .controls button { padding: 13px 10px; }
 .controls .play { width: 56px; height: 56px; padding: 13px; border-radius: 50%; background: rgb(255 255 255 / .16); }
 .controls button:active, .foot button:active, .close:active { opacity: .6; }
 .credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .discogs .credit { display: block; }
-.main .credit { left: 0; top: 654px; width: 200px; margin-left: 80px; padding: 8px 0; text-align: center; }
-.foot { left: 50px; top: 692px; width: 260px; display: flex; justify-content: space-between; }
+.main .credit { left: 0; top: 742px; width: 200px; margin-left: 80px; padding: 8px 0; text-align: center; }
+.foot { left: 50px; top: 684px; width: 260px; display: flex; justify-content: space-between; }
 .foot button { width: 120px; padding: 8px 0; font-size: 12px; font-weight: 500; }
 .foot svg { margin: 0 auto 5px; }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 50px; text-align: center; }

@@ -51,7 +51,7 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [24, 126, 308], cover: [64, 86, 232], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [24, 120, 308], cover: [75, 94, 210], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 const PH_ICONS = {
   prev: '<path class=f d="M19 5v14L8 12z"/><rect class=f x=5 y=5 width=2.4 height=14 rx=1 />',
