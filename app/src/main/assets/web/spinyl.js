@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "b1210ee";
+  const VERSION = "2e8329b";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1958,7 +1958,7 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [-92, 84, 372], cover: [65, 82, 220], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], cover: [65, 82, 220], list: [38, 98, 284], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -2012,7 +2012,7 @@ function phColors(art, ground) {
   while (!enough(light) && L < 0.985) light = PH_LCH.rgb((L += 0.01), Math.min(0.11, 1.2 * strong), hue);
   let shade = 0; // of black over the background, in the way a screen mixes them
   while (!enough(light, (1 - shade) ** 2.2) && shade < 0.7) shade += 0.02;
-  return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), sheet: PH_LCH.rgb(0.26, Math.min(0.035, 0.7 * deep), way), shade };
+  return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
 }
 
 /* A song's name in the app: one line of up to 56, or two of up to 46 or three of up to 32 where one or two would be smaller than 40.
@@ -2066,11 +2066,12 @@ function createPhoneUI(engine) {
     <div class=world>
       <div class=bgs></div><div class=shade></div><div class=darker></div>
       <div class="rec last"><div class=disc><canvas></canvas><div class=sheen></div></div></div>
-      <div class="rec now"><div class=disc><div class=sheen></div></div></div>
+      <div class="rec now"><div class=disc><div class=sheen></div></div></div><div class=others></div>
       <img class="cover last" alt=""><img class="cover now" alt=""><img class="cover lone" alt="">
       <div class=arm></div>
     </div>
     <div class="stage app">
+      <div class=soft></div>
       <div class=main>
         <button class=open>Open Spotify ${phIcon("out", 16)}</button>
         <button class=gear aria-label=Settings>${phIcon("settings", 26)}</button>
@@ -2079,23 +2080,25 @@ function createPhoneUI(engine) {
         <div class=about><span class=album></span><span class=time></span></div>
         <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div></div>
         <div class=controls><button class=choose>${phIcon("disc")}Vinyl</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
-        <a class=credit>Data provided by Discogs</a>
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify and its record shows up here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
-      <div class=dim></div>
-      <div class="sheet pick" role=dialog aria-label="Choose the vinyl"><h2>Choose the vinyl</h2><h3>Real</h3><div class="row real"></div><p class=note></p><h3>Made up from the cover</h3><div class="row made"></div></div>
-      <div class="sheet options" role=dialog aria-label=Settings><h2>Settings</h2>
-        <div class=set><span>Lock screen</span><button class=switch role=switch aria-label="Lock screen"><i></i></button></div>
-        <div class=set><span>Clock size</span><span class=seg data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></span></div>
-        <div class=set><span>Lyrics</span><span class=seg data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></span></div>
-        <div class=set><span>Tonearm</span><span class=seg data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></span></div>
-        <div class=set><span>Discogs token</span><button class=token></button></div>
+      <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
+        <button class=field aria-label="Use this vinyl"></button>
+        <div class=kinds></div><div class=dots></div><span class=hint>Tap the vinyl to use it</span>
+        <button class=find>${phIcon("find", 22)}Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
+      <a class=credit>Data provided by Discogs</a>
+      <div class="page options" role=dialog aria-label=Settings><h2>Settings</h2>
+        <div class=set>Lock screen<div data-key=lock><button value=1>On</button><button value=0>Off</button></div></div>
+        <div class=set>Clock size<div data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></div></div>
+        <div class=set>Lyrics<div data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></div></div>
+        <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
+        <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
-      <form class="sheet key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
+      <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
         <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
         <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
         <input type=password autocomplete=off autocapitalize=off spellcheck=false placeholder="Paste the token" aria-label="Discogs token"><button class=save>Save</button>
-        <p class=small>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.</p></form>
+        <p class=small>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.</p><button type=button class=close aria-label=Close>${phIcon("close", 26)}</button></form>
       <div class=setup><h1>Spinyl</h1><p>The real record of the album you play, spinning with the music.</p>
         <div class=step data-step=listener><b>See what Spotify plays</b><span>Turn on notification access for Spinyl. Android only tells apps with that access what is playing. Spinyl reads nothing else from your notifications.</span><button>Turn on</button><button class=blocked>It's greyed out</button></div>
         <div class=step data-step=overlay><b>Show the lock screen</b><span>Let Spinyl appear on top of other apps, so it can open when the screen turns off.</span><button>Turn on</button></div>
@@ -2120,7 +2123,7 @@ function createPhoneUI(engine) {
   const $ = (s, from = root) => from.querySelector(s);
   const all = (s, from = root) => [...from.querySelectorAll(s)];
   const [world, app, lyr, lock] = [".world", ".app", ".lyr", ".lock"].map((s) => $(s));
-  const [lastRec, nowRec] = all(".rec"), [lastCover, nowCover, lone] = all(".cover");
+  const [lastRec, nowRec] = all(".rec"), others = $(".others"), [lastCover, nowCover, lone] = all(".cover");
   const nowDisc = $(".disc", nowRec), lastCanvas = $("canvas", lastRec);
   const before = document.createElement("canvas"); // what the record showed until now, to fade from
   before.className = "before";
@@ -2136,20 +2139,22 @@ function createPhoneUI(engine) {
     return { img, l: l - extra, t: t - extra };
   };
   const { arm: ARM, base: BASE, shadowPad } = RV_GEO;
-  const parts = [layer(BASE, shadowPad), layer(BASE), layer(ARM, shadowPad), layer(ARM)];
+  const parts = [layer(BASE, shadowPad), layer(BASE), layer(BASE), layer(ARM, shadowPad), layer(ARM), layer(ARM)]; // silver, and graphite over it
   parts[0].img.src = RV_SPRITES.baseShadow;
-  parts[2].img.src = RV_SPRITES.armShadow;
+  parts[3].img.src = RV_SPRITES.armShadow;
+  [[1, RV_SPRITES.silver.base], [2, RV_SPRITES.graphite.base], [4, RV_SPRITES.silver.arm], [5, RV_SPRITES.graphite.arm]].forEach(([n, src]) => { parts[n].img.src = src; });
   parts[0].img.style.opacity = 0.5;
   function drawArm(box, pivot, angle, lift) {
     place(arm, box, 300);
     parts.forEach(({ img, l, t }, n) => {
-      const high = n === 2 ? lift * 1.6 : 0; // the shadow drifts away from a lifted arm
-      const [dx, dy] = [[3, 3.6], [0, 0], [1.4 + high, 1.8 + high * 1.25], [0, 0]][n];
+      const high = n === 3 ? lift * 1.6 : 0; // the shadow drifts away from a lifted arm
+      const [dx, dy] = [[3, 3.6], [0, 0], [0, 0], [1.4 + high, 1.8 + high * 1.25], [0, 0], [0, 0]][n];
       img.style.left = `${pivot[0] + l + dx}%`;
       img.style.top = `${pivot[1] + t + dy}%`;
-      if (n > 1) img.style.transform = `rotate(${angle.toFixed(3)}deg) scale(${n === 3 ? 1 + lift * 0.012 : 1})`;
+      if (n > 2) img.style.transform = `rotate(${angle.toFixed(3)}deg) scale(${n > 3 ? 1 + lift * 0.012 : 1})`;
     });
-    parts[2].img.style.opacity = 0.5 - lift * 0.16;
+    parts[3].img.style.opacity = 0.5 - lift * 0.16;
+    for (const n of [2, 5]) parts[n].img.style.opacity = value("graphite");
   }
 
   /* ---- movements ---- */
@@ -2158,13 +2163,13 @@ function createPhoneUI(engine) {
   const value = (name) => {
     const m = moves[name];
     if (!m) return 0;
-    return phMix(m.from, m.to, m.time ? PH_EASE((clock - m.start) / m.time) : 1);
+    return phMix(m.from, m.to, m.time ? m.ease((clock - m.start) / m.time) : 1);
   };
   const running = (name) => !!moves[name]?.time && clock < moves[name].start + moves[name].time;
-  const go = (name, to, time = 0) => {
+  const go = (name, to, time = 0, ease = PH_EASE) => {
     if (moves[name]?.to === to && time) return;
     clock = performance.now();
-    moves[name] = { from: time ? value(name) : to, to, start: NEXT, time };
+    moves[name] = { from: time ? value(name) : to, to, start: NEXT, time, ease };
     draw();
   };
   const jump = (name, to) => go(name, to, 0);
@@ -2185,7 +2190,7 @@ function createPhoneUI(engine) {
   let up = true; // whether the lock screen is upright
   const look = (key, other) => settings.get("phone-" + key) || other;
   jump("vinyl", 0);
-  jump("held", 0);
+  for (const name of ["held", "pick", "dip", "carried"]) jump(name, 0);
   jump("slide", 1);
   jump("way", 1);
   jump("place", 1);
@@ -2218,10 +2223,23 @@ function createPhoneUI(engine) {
   }
   const swing = () => Object.assign(lift, { from: lift.at, start: NEXT, time: 900, over: true }); // off the record and back onto it
 
+  /* Choosing: the vinyl in the middle and the others left and right of it. `pick` is the number of the one in the middle, with everything
+   * between two of them while they move. When this closes the others leave to the sides. */
+  const MANY = 22; // more than that don't fit as dots
+  let dotSize = 6;
+  let kinds = []; // the vinyls to choose from, see fillList
+  let used = -1; // the number of the one that is on
+  let carried = null; // the one that was just chosen: its picture stays on the record until the record has it
+  const inUse = () => (used < 0 ? value("pick") : used);
+  function pickBox(i, h) {
+    const d = i - value("pick"), a = Math.min(1, Math.abs(d)), s = (PH_APP.list[2] - 72 * a) * (1 - 0.045 * value("dip") * (1 - a));
+    return [180 + d * 250 + Math.sign(d) * a * (1 - h) * 300 - s / 2, 240 - s / 2, s];
+  }
+
   function pose() {
-    const [p, high] = armNow();
+    const [at, high] = armNow();
     if (mode === "lock") {
-      const e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
+      const p = at, e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
       const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)];
       return {
         a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
@@ -2231,9 +2249,10 @@ function createPhoneUI(engine) {
     }
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
     const V = (box) => centered(box, true), [x, y, s] = PH_APP.cover;
-    const record = phMix(phMix(phMix(V(PH_APP.alone), V([x, y + 0.66 * s, s]), c), V(PH_APP.list), h), beside, r), on = c * (1 - h);
+    const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
+    const record = phMix(phMix(phMix(phMix(V(PH_APP.alone), V([x, y + 0.66 * s, s]), c), V(pickBox(inUse(), h)), h), V(PH_APP.settings), set), beside, r), p = phMix(at, -0.3, off);
     return {
-      p, high, record, up: true, half: phMix(180, 390, r), turn: 90 * r * value("way"), ground: 1, r, h,
+      p, high, record, up: true, half: phMix(180, 390, r), turn: 90 * r * value("way"), ground: 1, r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
       // Beside the lyrics and over the list there is no room for the cover, so it goes out again
       cover: phMix([-330 - 180, y - 390, s], V(PH_APP.cover), on * (1 - r)), covered: on * (1 - r),
@@ -2272,7 +2291,8 @@ function createPhoneUI(engine) {
     show(nowCover, q.covered > 0 ? 1 : 0);
     const small = 0.8 * box[2];
     place(lone, beside([box[0] + 0.1 * box[2], box[1] + 0.1 * box[2], small], comes), 300);
-    show(lone, song ? (1 - d) * (1 - Math.min(1, q.covered * 3)) : 0);
+    show(lone, song ? (1 - d) * (1 - Math.min(1, q.covered * 3)) * (1 - (q.h || 0)) : 0);
+    drawOthers(q, beside(under, comes));
     show(lastRec, s < 1 && !leftBare ? 1 : 0);
     show(lastCover, s < 1 && (q.covered > 0 || leftBare) ? 1 : 0);
     if (s < 1) {
@@ -2284,13 +2304,13 @@ function createPhoneUI(engine) {
     if (fade < 1) before.style.transform = `rotate(${engine.getAngle()}deg)`;
     drawArm(box, q.pivot, q.angle, q.high);
     drawn = { box, pivot: q.pivot, angle: q.angle, scale, turn: q.turn };
-    show(arm, song ? 1 : 0);
+    show(arm, song ? 1 - (q.off || 0) : 0);
     show(world.children[0], q.ground);
     show(world.children[1], q.ground);
     show(world.children[2], q.ground * (mode === "app" ? value("darker") : 0));
     mode === "lock" ? drawLock(q) : drawApp(q);
     drawPlace();
-    const busy = Object.keys(moves).some(running) || lift.time > 0;
+    const busy = Object.keys(moves).some(running) || lift.time > 0 || (q.h > 0 && player.isPlaying());
     if (!busy) settle(scale * box[2]);
     if (type.time && !running("type")) { type = { ...type, from: type.to, time: 0 }; jump("type", 0); if (type.waiting) { type.waiting--; next(); } }
     if (busy) draw();
@@ -2303,17 +2323,42 @@ function createPhoneUI(engine) {
     engine.fit(width);
   }
 
-  function drawApp({ r = 0, h = 0 }) {
-    const dark = value("dim"), upright = 1 - PH_EASE(r / 0.4), words = PH_EASE((r - 0.6) / 0.4);
-    const main = $(".main", app);
-    show(main, song ? upright * (1 - PH_EASE(h * 2)) : 0);
-    show($(".empty", app), !song && !setupOpen ? 1 : 0);
-    show($(".dim", app), dark * 0.45);
-    $(".pick", app).style.transform = `translateY(${-400 * h}px)`;
-    $(".options", app).style.transform = `translateY(${-368 * value("options")}px)`;
-    $(".key", app).style.transform = `translateY(${-680 * value("key")}px)`;
-    for (const [name, at] of [[".pick", h], [".options", value("options")], [".key", value("key")]]) $(name, app).style.visibility = at > 0 ? "visible" : "hidden";
-    show(lyr, words);
+  function drawOthers({ h = 0 }, box) {
+    const at = value("pick"), turned = `rotate(${engine.getAngle()}deg)`;
+    kinds.forEach((k, i) => {
+      const seen = k === carried ? 1 - value("carried") : h > 0 && i !== used && Math.abs(i - at) < 1.7 ? 1 : 0;
+      show(k.el, seen);
+      if (!seen) return;
+      place(k.el, k === carried ? box : centered(pickBox(i, h), true), 300);
+      k.picture.style.transform = turned;
+    });
+  }
+  function drawApp({ r = 0, h = 0, set = 0 }) {
+    const upright = 1 - PH_EASE(r / 0.4), key = value("key"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
+    show($(".main", app), song ? upright * first(h) * first(set) : 0);
+    show($(".soft", app), song ? upright * first(set) : 0);
+    show($(".empty", app), !song && !setupOpen ? first(key) : 0);
+    show($(".pick", app), later(h));
+    show($(".options", app), PH_EASE((set - 0.62) / 0.38) * first(key));
+    show($(".key", app), later(key));
+    show($(".setup", app), first(key));
+    // While choosing, the link is there for every photo from Discogs on the screen, also at the side
+    const at = value("pick"), here = root.classList.contains("discogs") ? 1 : 0;
+    const near = h > 0 ? Math.max(0, ...kinds.map((k, i) => (k.link ? Math.min(1, 3 - 2 * Math.abs(i - at)) : 0))) : 0;
+    show($(".app > .credit"), song ? 0.8 * upright * first(set) * phMix(here, near, h) : 0);
+    if (h > 0) {
+      kinds.forEach((k, i) => {
+        const d = i - at, far = Math.abs(d);
+        show(k.text, 1 - PH_EASE(far * 2));
+        k.text.style.transform = `translateX(${(d * 80).toFixed(2)}px)`;
+        if (!k.dot) return;
+        const n = Math.max(0, 1 - far);
+        k.dot.style.width = `${(dotSize + 16 * n).toFixed(2)}px`;
+        k.dot.style.opacity = 0.35 + 0.65 * n;
+      });
+      if (kinds.length > MANY) $(".dots").textContent = `${Math.round(at) + 1} of ${kinds.length}`;
+    }
+    show(lyr, PH_EASE((r - 0.6) / 0.4));
   }
 
   /* ---- the lock screen's text ---- */
@@ -2523,14 +2568,13 @@ function createPhoneUI(engine) {
     now.animate([{ opacity: 0, transform: "translateX(40px)" }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
   }
 
-  function sayBig(text) {
-    say($(".big"), text, (span) => {
-      const { lines, size } = phName(text);
-      span.style.font = PH_FONT.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
-      span.classList.toggle("cut", !lines);
-      if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
-    });
-  }
+  const writeBig = (span, text) => {
+    const { lines, size } = phName(text);
+    span.style.font = PH_FONT.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
+    span.classList.toggle("cut", !lines);
+    if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
+  };
+  const sayBig = (text) => say($(".big"), text, (span) => writeBig(span, text));
   // The size of a name can only be told once its font is there
   Promise.all(["800 100px Figtree", "800 100px Inter"].map((f) => document.fonts.load(f))).then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
 
@@ -2618,8 +2662,8 @@ function createPhoneUI(engine) {
       x.drawImage(picture, 0, 0, size, size);
       return x.getImageData(0, 0, size, size).data;
     };
-    const { light, ink, sheet, shade } = phColors(read(cover, 64), read(canvas, 32));
-    for (const [name, rgb] of Object.entries({ light, ink, sheet })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
+    const { light, ink, shade } = phColors(read(cover, 64), read(canvas, 32));
+    for (const [name, rgb] of Object.entries({ light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
     go("darker", shade, 900);
   }
   let borrows = false; // the background still waits for the record's colors
@@ -2657,7 +2701,8 @@ function createPhoneUI(engine) {
     if (engine.element.dataset.photo !== photoSeen) {
       photoSeen = engine.element.dataset.photo;
       // Another vinyl of the same album fades in over the last one. That one was copied when it was painted.
-      if (here && moves.vinyl.to === 1 && !running("slide") && before.width > 1) jump("photo", 0), go("photo", 1, 400);
+      if (carried) jump("photo", 1), setTimeout(putDown, 60);
+      else if (here && moves.vinyl.to === 1 && !running("slide") && before.width > 1) jump("photo", 0), go("photo", 1, 400);
       else jump("photo", 1);
       clearTimeout(copying);
       copying = setTimeout(copy, running("photo") ? 450 : 50);
@@ -2668,7 +2713,7 @@ function createPhoneUI(engine) {
     } else if (state.onDisc === "none" && moves.vinyl.to === 1) go("vinyl", 0, 500);
     root.classList.toggle("discogs", state.onDisc === "discogs");
     for (const a of all(".credit")) a.dataset.url = state.discogsUrl;
-    $(".token").textContent = state.hasToken ? "Change" : "Add";
+    $(".token").textContent = state.hasToken ? "Change Discogs token" : "Add Discogs token";
     if (sheet === "list") fillList();
     drawSetup();
     draw();
@@ -2736,86 +2781,168 @@ function createPhoneUI(engine) {
   $(".controls .words").addEventListener("click", () => setLyrics(true));
   $(".close", lyr).addEventListener("click", () => setLyrics(false));
 
-  /* ---- sheets ---- */
+  /* ---- choosing a vinyl, the settings and the token: each takes the place of the main screen's text ---- */
   function openSheet(name) {
+    if (name === "list") fillList(true);
+    else if (sheet === "list" && used >= 0) go("pick", used, 800); // left without a change
     sheet = name;
-    go("list", name === "list" ? 1 : 0, 700);
-    go("options", name === "options" ? 1 : 0, 500);
-    go("key", name === "key" ? 1 : 0, 500);
-    go("dim", name && name !== "list" ? 1 : 0, 500);
-    if (name === "list") listOf = "", fillList();
+    go("list", name === "list" ? 1 : 0, 800);
+    go("options", name === "options" || (name === "key" && !setupOpen) ? 1 : 0, 900);
+    go("key", name === "key" ? 1 : 0, 700);
     if (name !== "key") $("input").blur();
     drawOptions();
   }
   const closeAll = () => { if (sheet) openSheet(null); };
+  const goBack = () => openSheet(sheet === "key" && !setupOpen ? "options" : null);
   $(".choose").addEventListener("click", () => openSheet("list"));
   $(".gear").addEventListener("click", () => openSheet("options"));
-  $(".dim").addEventListener("click", closeAll);
+  for (const b of all(".page > .close")) b.addEventListener("click", goBack);
   $(".vinyl").addEventListener("click", () => {
-    if (sheet) return closeAll();
     const on = moves.cover?.to !== 1;
     settings.set("phone-cover", on ? "1" : "");
     go("cover", on ? 1 : 0, 900);
   });
   jump("cover", settings.get("phone-cover") ? 1 : 0);
-  app.addEventListener("pointerdown", (e) => { // with the list open, a tap above it closes it
-    if (sheet === "list" && !e.target.closest(".sheet")) e.preventDefault(), closeAll();
-  });
-  for (const el of all(".sheet")) { // pulled down, it closes
-    let y = null;
-    el.addEventListener("pointerdown", (e) => { y = e.target.closest(".row, input") ? null : e.clientY; });
-    el.addEventListener("pointerup", (e) => { if (y !== null && e.clientY - y > 50) closeAll(); y = null; });
+
+  /* The vinyls to choose from: the real ones first, then those made up from the cover */
+  const photo = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  photo.addEventListener("change", () => { const f = photo.files[0]; photo.value = ""; if (f) closeAll(), engine.useOwnPhoto(f); });
+  root.append(photo);
+  $(".find").addEventListener("click", () => phone.send("open", engine.getState().find));
+  $(".mine").addEventListener("click", () => { if (engine.getState().source !== "own") return photo.click(); closeAll(); engine.removeOwnPhoto(); });
+  let listOf = "", kindsOf = "";
+  const kindOfVinyl = (key, name, sub, more) => ({ key, name, sub, ...more });
+  async function fillList(fresh) {
+    const { records, now, searching } = engine.getRecords(), state = engine.getState(), album = song?.album, own = state.source === "own";
+    const key = [album, now, choices[pick]?.made, state.source, searching, ...records.map((r) => r.key + r.url.length)].join("|");
+    if (key === listOf && !fresh) return;
+    listOf = key;
+    $(".mine").innerHTML = own ? phIcon("close", 22) + "Remove photo" : phIcon("photo", 22) + "My photo";
+    if (fresh && state.note) phone.onNote(state.note);
+    const list = own
+      ? [kindOfVinyl("own", "Your photo", "Added by you", { url: choices[pick].url })]
+      : records.map((r) => {
+        const c = choices.find((o) => o.from && o.from + "" === r.key);
+        return kindOfVinyl("real " + r.key, r.name, "Real", { url: r.url, link: c && !c.archive ? discogsLink(c) : "", use: () => engine.showRecord(r.key) });
+      });
+    const had = kinds.filter((k) => k.made && kindsOf === album && !own);
+    setKinds(list.concat(had), album, fresh);
+    if (own || had.length) return;
+    const designs = await designsFor(readSong()).catch(() => null);
+    if (!designs || song?.album !== album || kinds.some((k) => k.made) || engine.getState().source === "own") return;
+    setKinds(kinds.concat(designs.map((d) => { const style = d.made.split(":")[0]; return kindOfVinyl("made " + style, style.replace(/^./, (c) => c.toUpperCase()), "Made up from the cover", { made: d.made, style, press: d.press, use: () => wearMade(d.made) }); })), album, fresh);
+  }
+  function setKinds(list, album, fresh) {
+    const middle = kinds[Math.round(moves.pick?.to || 0)]?.key, old = new Map(kindsOf === album ? kinds.map((k) => [k.key, k]) : []);
+    const made = choices[pick]?.made?.split(":")[0], { now } = engine.getRecords();
+    kinds = list.map((k) => {
+      const had = old.get(k.key);
+      if (had && had.url === k.url) return Object.assign(had, { use: k.use, name: k.name });
+      k.el = phEl("<div class=rec><div class=disc><img alt=''><div class=sheen></div></div></div>");
+      k.picture = $("img", k.el);
+      k.text = phEl("<div class=kind><b class=big><span></span></b><div class=about><span></span><span></span></div></div>");
+      writeBig($(".big span", k.text), k.name);
+      $(".about span", k.text).textContent = k.sub;
+      return k;
+    });
+    kindsOf = album;
+    others.replaceChildren(...kinds.map((k) => k.el));
+    $(".kinds").replaceChildren(...kinds.map((k) => k.text));
+    used = kinds.findIndex((k) => (made ? k.style === made : k.key === "own" || k.key === "real " + now));
+    kinds.forEach((k, i) => { $(".about span:last-child", k.text).textContent = i === used ? "In use" : ""; k.dot = null; });
+    $(".dots").replaceChildren();
+    // Up to 160 wide, so that they stay clear of the hint
+    const each = Math.min(13, 138 / Math.max(1, kinds.length - 1));
+    dotSize = each * 0.46;
+    $(".dots").style.gap = `${each - dotSize}px`;
+    if (kinds.length <= MANY) for (const k of kinds) k.dot = document.createElement("i"), (k.dot.style.height = `${dotSize}px`), $(".dots").append(k.dot);
+    // The one in the middle stays there when others are found
+    const at = kinds.findIndex((k) => k.key === middle);
+    if (fresh || at < 0) jump("pick", Math.max(0, used)); else if (moves.pick.to !== at) jump("pick", at);
+    loadNear();
+    draw();
+  }
+  // Only those next to the middle get their picture, one after the other, so nothing stutters
+  let loading = null;
+  async function loadNear() {
+    if (loading) return;
+    const at = Math.round(value("pick")), k = [0, 1, -1, 2, -2].map((n) => kinds[at + n]).find((k) => k && !k.picture.src && !k.failed);
+    if (!k) return;
+    loading = k;
+    try {
+      const url = k.url || (await k.press());
+      await Object.assign(new Image(), { src: url }).decode();
+      k.picture.src = url;
+    } catch { k.failed = true; }
+    loading = null;
+    loadNear();
   }
 
-  /* The vinyls to choose from */
-  const tile = (picture, name, on, act) => {
-    const b = phEl(`<button class=tile aria-pressed=${on}><span class=round></span><span class=what></span></button>`);
-    if (picture.startsWith("<")) $(".round", b).innerHTML = picture;
-    else if (picture) $(".round", b).append(Object.assign(new Image(), { src: picture, alt: "" }));
-    $(".what", b).textContent = name;
-    b.addEventListener("click", act);
-    return b;
-  };
-  const picker = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
-  picker.addEventListener("change", () => { const f = picker.files[0]; picker.value = ""; if (f) engine.useOwnPhoto(f); });
-  root.append(picker);
-  let listOf = "";
-  const pressed = new Map(); // small pictures of the made-up ones
-  function fillList() {
-    const { records, now: at, searching } = engine.getRecords(), state = engine.getState(), made = choices[pick]?.made || "";
-    const key = [song?.album, at, made, state.source, searching, state.note, ...records.map((r) => r.key + r.url.length)].join("|");
-    if (key === listOf) return;
-    listOf = key;
-    const real = $(".real"), left = real.scrollLeft;
-    const tiles = records.map((r) => tile(r.url, r.name, r.key === at, () => engine.showRecord(r.key)));
-    if (state.source === "own") tiles.unshift(tile(choices[pick].url, "Your photo", true, () => {}), tile(phIcon("close", 26), "Remove it", false, () => engine.removeOwnPhoto()));
-    if (searching && !records.length) tiles.push(tile("<i class=load></i>", "Looking…", false, () => {}));
-    tiles.push(tile(phIcon("find", 26), "Find a photo", false, () => phone.send("open", engine.getState().find)), tile(phIcon("photo", 26), "My photo", false, () => picker.click()));
-    real.replaceChildren(...tiles);
-    real.scrollLeft = left;
-    $(".pick .note").textContent = state.note || "";
-    fillMade(made);
-  }
-  async function fillMade(now) {
-    const album = song?.album, box = $(".row.made");
-    if (box.dataset.of !== album) box.replaceChildren(), (box.dataset.of = album), pressed.clear();
-    if (!box.children.length) {
-      const designs = await designsFor(readSong()).catch(() => null);
-      if (!designs || song?.album !== album || box.children.length) return;
-      box.append(...designs.map((d) => {
-        const b = tile("", d.made.split(":")[0].replace(/^./, (c) => c.toUpperCase()), false, () => wearMade(d.made));
-        b.dataset.style = d.made.split(":")[0];
-        return b;
-      }));
-      // One after the other, so nothing stutters
-      (async () => { for (const b of [...box.children]) { if (box.dataset.of !== album) return; const url = await designed?.small(b.dataset.style + ":0").catch(() => ""); if (url && box.dataset.of === album) $(".round", b).append(Object.assign(new Image(), { src: url, alt: "" })); } })();
+  /* Swiping: the vinyls follow the finger. A tap uses the one in the middle, or brings one from the side there. */
+  const field = $(".field"), OUT = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 - (1 - u) ** 3);
+  let swipe = null; // { x, from, at, moved, trail }
+  const wide = () => 250 * Math.min(innerWidth / 360, innerHeight / 780);
+  const toKind = (i) => { go("pick", Math.max(0, Math.min(kinds.length - 1, i)), 550, OUT); loadNear(); };
+  field.addEventListener("pointerdown", (e) => {
+    if (sheet !== "list" || !e.isPrimary) return;
+    field.setPointerCapture(e.pointerId);
+    clock = performance.now();
+    const at = value("pick");
+    swipe = { x: e.clientX, from: at, near: Math.round(at), moved: false, trail: [[e.timeStamp, e.clientX]] };
+    if (Math.abs(e.clientX - innerWidth / 2) < 0.55 * wide()) go("dip", 1, 120);
+  });
+  field.addEventListener("pointermove", (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x;
+    if (!swipe.moved && Math.abs(dx) < 8) return;
+    if (!swipe.moved) (swipe.moved = true), (swipe.x = e.clientX), go("dip", 0, 200);
+    swipe.trail = [...swipe.trail, [e.timeStamp, e.clientX]].filter(([t]) => e.timeStamp - t < 90);
+    const at = swipe.from - (e.clientX - swipe.x) / wide(), end = kinds.length - 1, over = at < 0 ? at : at > end ? at - end : 0;
+    jump("pick", at - 0.7 * over);
+  });
+  const endSwipe = (e, dropped) => {
+    if (!swipe) return;
+    const { moved, trail, near } = swipe, x = (e.clientX - innerWidth / 2) / wide();
+    swipe = null;
+    go("dip", 0, 260);
+    if (moved || !dropped) {
+      const [t, from] = trail[0], speed = (e.clientX - from) / Math.max(16, e.timeStamp - t) / wide(); // vinyls a millisecond
+      const at = moves.pick.to, to = Math.abs(speed) > 0.0012 ? (speed < 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1) : Math.round(at);
+      return toKind(Math.max(near - 1, Math.min(near + 1, to)));
     }
-    now = choices[pick]?.made || "";
-    for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.style === now.split(":")[0]));
+    if (Math.abs(x) > 0.55) return toKind(near + Math.sign(x));
+    useKind(near);
+  };
+  field.addEventListener("pointerup", (e) => endSwipe(e, true));
+  field.addEventListener("pointercancel", (e) => endSwipe(e, false));
+  field.addEventListener("click", (e) => { if (e.detail === 0) useKind(Math.round(value("pick"))); }); // by a screen reader or a keyboard
+  addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && sheet === "list") toKind(Math.round(moves.pick.to) + by); });
+
+  let carrying = 0;
+  function useKind(i) {
+    const k = kinds[i];
+    if (!k) return;
+    if (i === used || !k.use) return closeAll();
+    if (!k.picture.src) return; // still being made
+    clearTimeout(carrying);
+    jump("carried", 0);
+    carried = k;
+    used = i;
+    go("pick", i, 800);
+    k.use();
+    closeAll();
+    carrying = setTimeout(putDown, 6000, true); // whatever happened to it
+  }
+  /* The record has the chosen picture now, so its stand-in can go */
+  function putDown() {
+    if (!carried) return;
+    clearTimeout(carrying);
+    if (running("list")) return void (carrying = setTimeout(putDown, 100));
+    go("carried", 1, 250);
+    carrying = setTimeout(() => { carried = null; draw(); }, 400);
   }
   // The engine only lists the made-up ones next to a real one if that doesn't suit the cover
   async function wearMade(made) {
-    if (choices[pick]?.own) return tell("Remove your photo first, then choose another vinyl.");
     if (!choices.some((c) => c.made)) {
       const album = song.album, designs = await designsFor(readSong()).catch(() => null);
       if (!designs || song?.album !== album) return;
@@ -2828,18 +2955,21 @@ function createPhoneUI(engine) {
 
   /* The settings */
   function drawOptions() {
-    const on = has.lock && has.overlay;
-    $(".switch").setAttribute("aria-checked", String(on));
-    for (const group of all(".seg")) {
-      const now = look(group.dataset.key, { clock: "1", lyrics: "edge", arm: "silver" }[group.dataset.key]);
+    for (const group of all(".set > div")) {
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
-    const finish = RV_SPRITES[look("arm", "silver")] || RV_SPRITES.silver;
-    if (parts[3].img.src !== finish.arm) (parts[1].img.src = finish.base), (parts[3].img.src = finish.arm);
+    go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
     lyr.classList.toggle("edge", look("lyrics", "edge") === "edge");
   }
-  for (const group of all(".seg")) group.addEventListener("click", (e) => { if (!e.target.value) return; settings.set("phone-" + group.dataset.key, e.target.value); drawOptions(); draw(); });
-  $(".switch").addEventListener("click", () => phone.send("lock", !(has.lock && has.overlay)));
+  for (const group of all(".set > div")) group.addEventListener("click", ({ target: { value } }) => {
+    if (!value) return;
+    const { key } = group.dataset;
+    if (key === "lock") return phone.send("lock", value === "1");
+    settings.set("phone-" + key, value);
+    drawOptions();
+    draw();
+  });
   $(".token").addEventListener("click", () => openSheet("key"));
   $(".site").addEventListener("click", () => phone.send("open", "https://www.discogs.com/settings/developers"));
   $(".key").addEventListener("submit", (e) => {
@@ -2848,7 +2978,7 @@ function createPhoneUI(engine) {
     if (!token) return;
     input.value = "";
     engine.setToken(token);
-    closeAll();
+    goBack();
     refresh();
   });
 
@@ -2916,7 +3046,8 @@ function createPhoneUI(engine) {
       if (now === "lock" && (fresh || mode !== "lock")) (type = { from: 0, to: 0, time: 0, waiting: 0 }), jump("type", 0), pull(0);
       if (now !== mode) {
         closeAll();
-        for (const name of ["list", "options", "key", "dim", "lyrics"]) jump(name, 0);
+        for (const name of ["list", "options", "key", "lyrics"]) jump(name, 0);
+        carried = null;
         lyricsOn = false;
       }
       mode = now;
@@ -2930,8 +3061,7 @@ function createPhoneUI(engine) {
     /* The Back key. false: Android does what it always does. */
     back() {
       if (mode === "lock") return type.to > 0 && to(type.to - 1), true;
-      if (sheet === "key" && !setupOpen) return openSheet("options"), true;
-      if (sheet) return closeAll(), true;
+      if (sheet) return goBack(), true;
       if (lyricsOn) return setLyrics(false), true;
       return false;
     },

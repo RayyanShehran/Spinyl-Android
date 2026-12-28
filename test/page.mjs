@@ -15,7 +15,7 @@ export const SONGS = {
 export async function open(viewport = { width: 360, height: 780 }, { scale = 1, token = true, delay = 0, lyrics = true, started = true } = {}) {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport, deviceScaleFactor: scale, hasTouch: true });
   const errors = [], asked = [];
-  page.on("pageerror", (e) => errors.push(e.stack));
+  page.on("pageerror", (e) => errors.length < 3 && errors.push(e.stack));
   page.on("console", (m) => m.type() === "error" && !/404/.test(m.text()) && errors.push(m.text()));
   const cors = { "access-control-allow-origin": "*" };
   await page.route("**/*", async (r) => {

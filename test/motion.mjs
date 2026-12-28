@@ -26,7 +26,7 @@ const watch = (ms, sliding) => new Promise((done) => {
       const w = was[i], { kind, name } = parts[i];
       if (!one.inside && !w.inside) return;
       const taken = (there, here) => here.some((x, j) => j !== i && parts[j].kind === kind && Math.abs(x.o - there.o) < 0.15 && off(x, there) <= most);
-      if (w.o > 0.05 && one.o > 0.05 && off(one, w) > most && !(!one.inside && taken(w, is))) wrong.push(`${name} jumps ${Math.round(off(one, w))} px in ${Math.round(time)} ms at ${Math.round(now - start)}`);
+      if (w.o > 0.05 && one.o > 0.05 && off(one, w) > most && !(taken(w, is) && (!one.inside || taken(one, was)))) wrong.push(`${name} jumps ${Math.round(off(one, w))} px in ${Math.round(time)} ms at ${Math.round(now - start)}`);
       if (Math.abs(one.o - w.o) <= 0.1 + time * 0.012 || !(one.o > w.o ? one : w).inside) return;
       const [there, here] = one.o < w.o ? [w, is] : [one, was];
       if (!taken(there, here)) wrong.push(`${name} cuts from ${w.o.toFixed(2)} to ${one.o.toFixed(2)} at ${Math.round(now - start)}`);
@@ -47,7 +47,8 @@ async function lock(viewport, name) {
   const o = await open(viewport), tap = () => o.page.mouse.click(viewport.width * 0.5, viewport.height * 0.12);
   await o.play("a");
   await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); });
-  await o.wait(5000);
+  await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
+  await o.wait(1500);
   for (const i of [1, 2, 3, 4]) await during(o, `${name}: type ${i} to ${(i % 4) + 1}`, tap);
   await during(o, `${name}: three quick taps`, async () => { await tap(); await o.wait(150); await tap(); await o.wait(150); await tap(); }, 3600);
   await during(o, `${name}: Back`, () => o.ui(() => Phone.back()));
@@ -63,12 +64,19 @@ async function lock(viewport, name) {
 async function app() {
   const o = await open();
   await o.play("a");
-  await o.wait(5000);
+  await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
+  await o.wait(1500);
   await during(o, "app: the cover comes", () => o.page.click(".vinyl"));
   await during(o, "app: the cover goes", () => o.page.click(".vinyl"));
-  await during(o, "app: the list opens", () => o.page.click(".choose"));
-  await during(o, "app: another vinyl", () => o.page.click(".row.made .tile"), 2500);
-  await during(o, "app: the list closes", () => o.ui(() => Phone.back()));
+  const swipe = async () => { await o.page.mouse.move(270, 240); await o.page.mouse.down(); await o.page.mouse.move(130, 240, { steps: 14 }); await o.page.mouse.up(); };
+  await o.page.click(".choose"); await o.wait(3500); await o.ui(() => Phone.back()); await o.wait(1200); // so all vinyls are there
+  await during(o, "app: choosing opens", () => o.page.click(".choose"), 1300, true);
+  await during(o, "app: one swipe", swipe, 1300, true);
+  await during(o, "app: that one is used", () => o.page.mouse.click(180, 240), 2500, true);
+  await o.page.click(".choose"); await o.wait(1500); await swipe(); await o.wait(800);
+  await during(o, "app: choosing closes without a change", () => o.ui(() => Phone.back()), 1500, true);
+  await during(o, "app: the settings open", () => o.page.click(".gear"));
+  await during(o, "app: the settings close", () => o.ui(() => Phone.back()));
   await during(o, "app: the lyrics open", () => o.page.click(".controls .words"));
   await during(o, "app: the lyrics close", () => o.ui(() => Phone.back()));
   await during(o, "app: another album", () => o.play("b", { position: 0 }), 3500, true);
@@ -80,5 +88,6 @@ async function app() {
   await o.browser.close();
   if (o.errors.length) say("app: errors", o.errors);
 }
-await Promise.all([lock({ width: 360, height: 780 }, "upright"), lock({ width: 780, height: 360 }, "sideways"), app()]);
+const parts = { upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), app };
+await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map((name) => parts[name]())); // node test/motion.mjs app: only that
 process.exitCode = bad ? 1 : 0;
