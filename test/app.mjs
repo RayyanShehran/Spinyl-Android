@@ -122,6 +122,16 @@ async function controls() {
   await o.page.click(".set button[value=graphite]"); await o.page.click(".set button[value='2']"); await o.page.click("[data-key=lock] button[value='1']"); await o.wait(500);
   ok("a tap on a word changes it", await o.ui(() => localStorage.getItem("real-vinyl:phone-arm") === "graphite" && localStorage.getItem("real-vinyl:phone-clock") === "2") && (await last(o, "lock"))?.value === true);
   await shot(o, "settings-2");
+  await o.page.click(".set .font"); await o.wait(900);
+  ok("the clock's fonts are asked for", !!(await last(o, "fonts")) && (await visible(o, ".fonts")));
+  await o.ui(() => Phone.setFonts([{ id: "inter-latin.woff2", name: "Clock-One" }, { id: "letters", name: "Letters" }, { id: "gone", name: "Gone" }, { id: "figtree-latin.woff2", name: "A_Clock_with_a_very_long_name" }])); await o.wait(500);
+  const fonts = () => o.page.$$eval(".sample", (l) => l.map((b) => b.textContent.replace(/\d+/, "") + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join());
+  ok("only those with digits are shown", (await fonts()) === "Spinyl*,Clock One,A Clock with a very long name", await fonts());
+  await shot(o, "clock-fonts");
+  await o.page.click(".sample:nth-child(2)"); await o.wait(400);
+  ok("a tap on one puts it on the clock", (await fonts()).includes("Clock One*") && (await o.ui(() => document.querySelector(".face").style.fontFamily.includes("inter-latin") && localStorage.getItem("real-vinyl:phone-clock-font") === "inter-latin.woff2")), await fonts());
+  await o.ui(() => Phone.back()); await o.wait(900);
+  ok("Back goes to the settings", (await visible(o, ".options")) && !(await visible(o, ".fonts")));
   await o.page.click(".options .token"); await o.wait(900);
   ok("the token has its own page", (await visible(o, ".key input")) && !(await visible(o, ".options")));
   await shot(o, "settings-token");
@@ -152,10 +162,10 @@ async function lock(viewport, name) {
     await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
-      const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".face" ? text : e).getBoundingClientRect() }; });
-      const words = on(".face").concat(on(".lock .song, .lock .name")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
+      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .credit")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
       const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
-      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - 8 && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
+      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (b.s === ".lock .credit" ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
     ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));

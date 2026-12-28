@@ -122,6 +122,7 @@ object Page {
             "spotify" -> here?.leave { Phone.spotify(it) }
             "listener" -> here?.let { Phone.turnOnAccess(it) }
             "appInfo" -> here?.let { Phone.appInfo(it) }
+            "fonts" -> web?.context?.applicationContext?.let { context -> Thread { val all = Fonts.list(context); main.post { call("setFonts", all.toString()) } }.start() }
             "lock" -> here?.let { Phone.turnLock(it, message.getBoolean("value")); tellPhone() }
         }
     }
@@ -148,6 +149,7 @@ object Page {
             return try {
                 val file = when {
                     path.startsWith("/web/") -> app.assets.open(path.drop(1))
+                    path.startsWith("/font/") -> Fonts.open(app, url)
                     path.startsWith("/cover/") -> File(covers(app), File(path).name).inputStream()
                     else -> return nothing(404)
                 }

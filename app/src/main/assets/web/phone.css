@@ -4,7 +4,8 @@
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-latin-ext.woff2); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-greek.woff2); unicode-range: U+0370-03FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: Gravitas; src: url(fonts/gravitas-latin.woff2); }
+@font-face { font-family: Bevan; src: url(fonts/bevan-digits.woff2); }
+@font-face { font-family: Phone; src: url(/font/text); font-weight: 100 900; }
 /* The colors of the album, see phColors. They go over to the next album's like the background does. */
 @property --light { syntax: "<color>"; inherits: true; initial-value: #fff; }
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #1c1c1e; }
@@ -126,6 +127,13 @@ svg .f { fill: currentColor; stroke: none; }
 .options .set:nth-of-type(3) { top: 268px; }
 .options .set:nth-of-type(4) { top: 352px; }
 .options .set:nth-of-type(5) { top: 436px; }
+.set .font { position: absolute; right: 15px; top: -8px; padding: 8px 0; font-size: 13px; font-weight: 600; opacity: 1; transition: none; }
+.fonts .samples { left: 0; right: 0; top: 118px; bottom: 0; padding: 0 20px 40px; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 10px; align-content: start; }
+.fonts > .small { left: 20px; top: 80px; margin: 0; font-size: 14px; line-height: 20px; opacity: .85; }
+.sample { display: flex; flex-direction: column; align-items: center; gap: 8px; opacity: .5; font-size: 11px; line-height: 14px; font-weight: 600; min-width: 0; }
+.sample[aria-pressed=true] { opacity: 1; }
+.sample svg { width: 71px; height: 90px; fill: var(--light); overflow: visible; }
+.sample span { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .options .credit { left: 20px; top: 520px; padding: 8px 0; opacity: .8; }
 .options .token { right: 20px; top: 516px; padding: 10px 0; font-size: 13px; line-height: 16px; font-weight: 600; }
 .key { padding: 88px 20px 0; }
@@ -179,12 +187,8 @@ svg .f { fill: currentColor; stroke: none; }
 /* ---- the lock screen ---- */
 .lock { font-family: Inter, system-ui, sans-serif; }
 .lock > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.face { white-space: nowrap; }
-.face.a { font-size: 72px; line-height: 1.08; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.face.g { font: 92px/88px Gravitas; letter-spacing: 1px; }
-.mid { text-align: center; }
-.face.mid { transform-origin: 50% 0; }
-.day { font-size: 14px; line-height: 17px; color: rgb(255 255 255 / .75); }
+.face { fill: #fff; overflow: visible; }
+.day { font: 600 18.5px/24px Phone, system-ui, Inter, sans-serif; text-align: center; white-space: nowrap; }
 .lock .song { text-align: center; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }

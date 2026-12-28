@@ -5,7 +5,7 @@ Shows the real vinyl record of the album you play in Spotify, spinning with the 
 
 - **The app**: the record with its tonearm, and a tap brings the cover. Skip, pause, and drag the line or the tonearm to move through the song. *Vinyl* opens two record crates, one with the real vinyls and one with those made up from the cover: pull the front one down for the next, and tap the one you want, or use your own photo.
 - **Lyrics**: a tap turns the page on its side, with the record beside the lines. Scroll them with a finger. A tap on a line jumps there.
-- **The lock screen**: opens when the screen turns off while music plays. Each tap goes to the next of its three types: the record, the record with its cover, and the big clock. Back goes to the one before. A tap on the tonearm plays or pauses, and it can be dragged here too. Swipe up for the phone's own lock screen. Turn the screen off and on to come back.
+- **The lock screen**: opens when the screen turns off while music plays. Each tap goes to the next of its three types: the record, the record with its cover, and the record very large. The clock looks like Samsung's, and its font can be picked from the ones on the phone. Back goes to the one before. A tap on the tonearm plays or pauses, and it can be dragged here too. Swipe up for the phone's own lock screen. Turn the screen off and on to come back.
 
 ## Install
 
@@ -54,4 +54,4 @@ The song's artist, album and title go to [Discogs](https://www.discogs.com) and 
 
 This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC. Discogs photos may not be used commercially, are not shown when they are more than six hours out of date, and always have a "Data provided by Discogs" link next to them. Spinyl is not affiliated with Spotify.
 
-The fonts are Figtree, Inter and Gravitas One, under the SIL Open Font License (`web/fonts/`).
+The fonts are Figtree, Inter and Bevan, under the SIL Open Font License (`web/fonts/`).

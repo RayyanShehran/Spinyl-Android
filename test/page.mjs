@@ -23,6 +23,8 @@ export async function open(viewport = { width: 360, height: 780 }, { scale = 1, 
     if (u.host === "appassets.androidplatform.net") {
       const jpg = /cover\/(\d)\.jpg/.exec(u.pathname);
       if (jpg) return r.fulfill({ body: file(`cover-${jpg[1]}.jpg`), contentType: "image/jpeg" });
+      // Fonts "on the phone": some of the page's own, and one without digits
+      if (u.pathname === "/font/clock") { const id = u.searchParams.get("id"); return id === "gone" ? r.fulfill({ status: 404 }) : r.fulfill({ body: id === "letters" ? file("no-digits.woff2") : fs.readFileSync(path.join(web, "fonts", id)), contentType: "font/woff2" }); }
       const f = path.join(web, u.pathname.replace("/web/", ""));
       return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[f.split(".").pop()] }) : r.fulfill({ status: 404 });
     }

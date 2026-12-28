@@ -4,7 +4,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Only so the lock screen may open by itself. Nothing is drawn over other apps. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <queries><package android:name="com.spotify.music" /></queries>
+    <queries>
+        <package android:name="com.spotify.music" />
+        <!-- For the fonts of the phone's own lock screen clock, see Fonts.kt -->
+        <package android:name="com.android.systemui" />
+        <package android:name="com.samsung.android.app.aodservice" />
+        <package android:name="com.samsung.android.app.dressroom" />
+        <package android:name="com.samsung.android.app.clockpackage" />
+    </queries>
 
     <application
         android:allowBackup="false"
