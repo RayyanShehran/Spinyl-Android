@@ -53,7 +53,7 @@ svg .f { fill: currentColor; stroke: none; }
 .main > * { position: absolute; }
 .main .open { left: 14px; top: 38px; padding: 10px 6px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; opacity: .9; }
 .gear { right: 10px; top: 36px; padding: 10px; opacity: .9; }
-.vinyl { left: 0; top: 82px; width: 300px; height: 384px; }
+.vinyl { left: 0; top: 82px; width: 360px; height: 400px; }
 .main > :is(.big, .about, .line, .controls), .app > .credit, .page { color: var(--light); }
 .big { left: 20px; bottom: 210px; width: 320px; height: 0; }
 .big > span { position: absolute; left: 0; bottom: 0; width: 100%; white-space: nowrap; letter-spacing: -.03em; font-variant-ligatures: none; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
@@ -87,7 +87,7 @@ svg .f { fill: currentColor; stroke: none; }
 /* In the places of the name, the line below it and the bar, so the last vinyl stays free */
 .empty { color: var(--light); }
 .empty > * { position: absolute; left: 20px; width: 320px; }
-.empty b { bottom: 210px; font-size: 52px; line-height: 50px; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
+.empty b { bottom: 210px; font-size: 42px; line-height: 41px; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
 .empty span { top: 582px; font-size: 14px; line-height: 18px; font-weight: 500; opacity: .85; }
 .empty .open { top: 644px; height: 80px; display: flex; gap: 6px; align-items: center; justify-content: center; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); font-size: 17px; font-weight: 700; }
 .credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
@@ -101,7 +101,7 @@ svg .f { fill: currentColor; stroke: none; }
 /* Moved or faded as finished pictures, not painted anew in each frame. The cover, the arm and the text were one picture as large as the
  * screen, painted again for every step of the arm. A phone was late with that, and all of them were gone for a frame. */
 .cover, .arm, .arm img:nth-child(n + 4) { will-change: transform, opacity; }
-.rec > .dim, .before, .rec.last canvas, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
+.rec > .dim, .before, .rec.last canvas, .lyr, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
 .page { position: absolute; inset: 0; visibility: hidden; }
 .page > * { position: absolute; }
 .page h2 { left: 20px; top: 46px; font-size: 16px; line-height: 26px; font-weight: 700; }
@@ -177,6 +177,7 @@ svg .f { fill: currentColor; stroke: none; }
 .lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
 .lyr .words::before, .lyr .words::after { content: ""; display: block; height: 180px; }
 .lyr .words button { display: block; width: 100%; padding: 5px 0; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -.3px; text-wrap: balance; overflow-wrap: anywhere; text-align: start; opacity: .64; transition: opacity .3s; }
+.lyr .words.still button { transition: none; }
 .lyr .words .was { opacity: .34; }
 .lyr .words .now, .lyr .words.plain button { opacity: 1; }
 .lyr .words p { margin-top: 24px; font-size: 12px; opacity: .6; }

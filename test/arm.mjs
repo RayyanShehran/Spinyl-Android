@@ -84,8 +84,9 @@ async function steps(o, name, set) {
   ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
 }
 const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.page.mouse.click(180, 20), await o.wait(1200); };
+const tap = (o) => o.page.click(".vinyl", { position: { x: 20, y: 200 } });
 const arms = [
-  ["arm, vinyl", () => {}], ["arm, cover", (o) => o.page.click(".vinyl", { position: { x: 20, y: 200 } })], ["arm, lyrics", (o) => o.page.click(".controls .words")],
+  ["arm, vinyl", () => {}], ["arm, middle", (o) => tap(o)], ["arm, cover", async (o) => { await tap(o); await o.wait(1200); await tap(o); }], ["arm, lyrics", (o) => o.page.click(".controls .words")],
   ...[0, 1, 2].map((i) => [`arm, lock screen ${i + 1}`, locked(i)]), ...[0, 1, 2].map((i) => [`arm, sideways ${i + 1}`, locked(i), { width: 780, height: 360 }]),
 ];
 
