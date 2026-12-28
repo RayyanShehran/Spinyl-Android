@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "ad65d15";
+  const VERSION = "7319000";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2157,17 +2157,52 @@ function phKindSize(text) {
   return { size: 19, lines: 2 };
 }
 
-/* Draws hours over minutes in the svg `el`: each digit in the middle of its own field, all as high as Samsung's */
-function phFace(el, hours, minutes, font) {
-  const pen = document.createElement("canvas").getContext("2d"), { width, height, digit, widest } = PH_CLOCK;
+/* A digit's sides: how far its ink is from the left and the right of its own box, from top to bottom, as shares of the height of a 0 */
+const PH_DIGITS = new Map();
+function phDigits(font) {
+  if (PH_DIGITS.has(font)) return PH_DIGITS.get(font);
+  const pen = Object.assign(document.createElement("canvas"), { width: 200, height: 150 }).getContext("2d", { willReadFrequently: true });
   pen.font = `100px "${font}"`;
-  const of = (c) => { const { actualBoundingBoxAscent: up, actualBoundingBoxLeft: l, actualBoundingBoxRight: r } = pen.measureText(c); return { up, l, r }; };
-  const size = digit / (of("0").up || 70), narrow = Math.min(1, widest / (size * Math.max(...[..."0123456789"].map((c) => of(c).l + of(c).r))));
+  const tall = pen.measureText("0").actualBoundingBoxAscent || 70, all = {};
+  for (const c of "0123456789") {
+    const { actualBoundingBoxLeft: l, actualBoundingBoxRight: r } = pen.measureText(c), wide = l + r;
+    pen.clearRect(0, 0, 200, 150);
+    pen.fillText(c, 20 + l, 20 + tall);
+    const { data } = pen.getImageData(0, 0, 200, 150), left = [], right = [];
+    let ink = 0;
+    for (let i = 0; i < 24; i++) {
+      const y = Math.round(20 + (tall * (i + 0.5)) / 24);
+      let a = -1, b = -1;
+      for (let x = 0; x < 200; x++) if (data[(y * 200 + x) * 4 + 3] > 127) { if (a < 0) a = x; b = x; ink++; }
+      left.push(a < 0 ? 0.4 : Math.max(0, (a - 20) / tall));
+      right.push(a < 0 ? 0.4 : Math.max(0, (20 + wide - 1 - b) / tall));
+    }
+    all[c] = { l, wide, left, right, ink: ink / 24 / wide };
+  }
+  // The space between two digits looks the same when there is as much room between their sides on average, not between their boxes. A 1
+  // has little ink there, so it goes closer. Two zeros give the measure, and in a thin font they are further apart.
+  const room = (a, b, gap) => a.right.reduce((sum, r, i) => sum + Math.min(0.3, r + b.left[i] + gap), 0) / 24;
+  const apart = 0.16 - 0.14 * Math.min(0.7, all[0].ink), wanted = room(all[0], all[0], apart);
+  const gap = (a, b) => { let g = 0.8 * apart; while (g < 0.15 && room(all[a], all[b], g) < wanted) g += 0.005; return g * tall; };
+  const digits = { tall, all, gap, widest: Math.max(...Object.values(all).map((d) => d.wide)) };
+  if ([...document.fonts].some((f) => f.family.replace(/"/g, "") === font && f.status === "loaded")) PH_DIGITS.set(font, digits);
+  return digits;
+}
+/* Draws hours over minutes in the svg `el`, each line in the middle, all digits as high as Samsung's */
+function phFace(el, hours, minutes, font) {
+  const { width, height, digit, widest } = PH_CLOCK, { tall, all, gap, widest: most } = phDigits(font);
+  const size = digit / tall, narrow = Math.min(1, widest / (size * most));
   el.style.fontFamily = `"${font}"`;
-  el.innerHTML = [hours, minutes].map((row, y) => [...row].map((c, x) => {
-    const { l, r } = of(c), middle = (width * (x + 0.5)) / row.length;
-    return `<text font-size="${(100 * size).toFixed(2)}" transform="translate(${(middle - (narrow * size * (r - l)) / 2).toFixed(2)} ${y ? height : digit}) scale(${narrow.toFixed(4)} 1)">${c}</text>`;
-  }).join("")).join("");
+  el.innerHTML = [hours, minutes].map((row, y) => {
+    const digits = [...row], gaps = digits.map((c, i) => (i ? gap(digits[i - 1], c) : 0));
+    let x = width / 2 - (narrow * size * digits.reduce((sum, c, i) => sum + gaps[i] + all[c].wide, 0)) / 2;
+    return digits.map((c, i) => {
+      x += narrow * size * gaps[i];
+      const at = x + narrow * size * all[c].l;
+      x += narrow * size * all[c].wide;
+      return `<text font-size="${(100 * size).toFixed(2)}" transform="translate(${at.toFixed(2)} ${y ? height : digit}) scale(${narrow.toFixed(4)} 1)">${c}</text>`;
+    }).join("");
+  }).join("");
 }
 
 const PH_ICONS = {
@@ -2673,12 +2708,14 @@ function createPhoneUI(engine) {
     line.style.width = `${bar}px`;
     line.style.left = up ? `${(360 - bar) / 2}px` : 0;
   }
+  // How clearly the clock is seen while it goes and comes back
+  const faceSeen = (k, e) => (type.faceKept ? phMix(type.faceKept, 1, e) : k < 0.5 ? (type.face ?? 1) * (1 - PH_EASE(k / 0.3)) : PH_EASE((k - 0.68) / 0.32));
   const typeShare = () => (type.time ? Math.max(0, Math.min(1, (clock - moves.type.start) / type.time)) : 1);
   function drawLock({ a, b, e }) {
     const [f, t] = [type.from, type.to], k = typeShare(), seen = type.seen ?? 1;
     const out = f === t ? 0 : seen * (1 - PH_EASE(k / 0.3)), come = f === t ? 1 : type.kept ? phMix(type.kept, 1, e) : PH_EASE((k - 0.68) / 0.32); // never on top of the vinyl on its way
     // Upright the clock stays where it is. Sideways it goes and comes back at its next place.
-    if (f === t || up) putClock(phMix(a.clock, b.clock, e), 1); else k < 0.5 ? putClock(a.clock, out) : putClock(b.clock, come);
+    if (f === t || up) putClock(phMix(a.clock, b.clock, e), 1); else putClock(k < 0.5 && !type.faceKept ? a.clock : b.clock, faceSeen(k, e));
     const drift = (at, m) => { const v = [...at]; v[up ? 0 : 1] += m; return v; };
     songs.forEach((el, i) => {
       const [here, there] = [i === t && b.song, i === f && a.song];
@@ -2698,10 +2735,11 @@ function createPhoneUI(engine) {
   }
   function to(i) {
     if (i === type.to) return;
-    let from = type.to, at = null, seen = 1, kept = 0;
+    let from = type.to, at = null, seen = 1, kept = 0, face, faceKept = 0;
     if (type.time) { // another tap on the way: from right here straight to the last one
       const q = poseLock(...armNow()), k = typeShare(), late = k >= 0.5, was = type.seen ?? 1;
       const both = q.a.song && q.b.song;
+      if (!late && type.from === i && !type.faceKept) faceKept = faceSeen(k, q.e); else face = faceSeen(k, q.e);
       if (!late && type.from !== i) from = type.from;
       else if (!late && !both) kept = was * (1 - PH_EASE(k / 0.3)); // back again before its text was gone
       seen = both ? phMix(was, 1, q.e) : from === type.to ? PH_EASE((k - 0.68) / 0.32) : was * (1 - PH_EASE(k / 0.3));
@@ -2709,7 +2747,7 @@ function createPhoneUI(engine) {
     }
     jump("type", 0);
     go("type", 1, at ? ON_THE_WAY : 900, at ? PH_ONWARD : undefined);
-    type = { from, to: i, time: at ? ON_THE_WAY : 900, at, seen, kept };
+    type = { from, to: i, time: at ? ON_THE_WAY : 900, at, seen, kept, face, faceKept };
     settings.set("phone-type", String(i));
     tellScreen();
   }
@@ -2760,6 +2798,20 @@ function createPhoneUI(engine) {
     const L = (RV_GEO.armLength / 100) * box[2], a = (angle * Math.PI) / 180, along = -dx * Math.sin(a) + dy * Math.cos(a), far = Math.hypot(dx, dy);
     const near = far < 0.15 * L ? 0 : along < 0 || along > L + 26 ? Infinity : Math.abs(dx * Math.cos(a) + dy * Math.sin(a));
     return { angle: (Math.atan2(-dx, dy) * 180) / Math.PI, weight: Math.min(1, far / (0.35 * L)), far, near };
+  }
+  /* Only a tap on the record itself, or on its cover where that is seen, goes to the next view. The second of two quick ones may be
+   * where it was a moment ago. */
+  let hit = null;
+  function onRecord({ clientX: x, clientY: y }) {
+    const on = [nowRec, nowCover, lone].some((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      if (!(+el.style.opacity > 0.3) || !width) return false;
+      return el === nowRec ? Math.hypot(x - left - width / 2, y - top - height / 2) <= width / 2 : x >= left && x <= left + width && y >= top && y <= top + height;
+    });
+    const again = hit && performance.now() - hit.at < 900 && Math.hypot(x - hit.x, y - hit.y) < 40;
+    if (!on && !again) return false;
+    hit = { x, y, at: performance.now() };
+    return true;
   }
   /* How far out the arm has to go for the song before, seen from where the finger took it. Beside some records there is little screen
    * left, so it counts well before the finger gets to the edge, but never for a finger that hardly moved. */
@@ -3290,7 +3342,8 @@ function createPhoneUI(engine) {
   $(".choose").addEventListener("click", () => openSheet("list"));
   $(".gear").addEventListener("click", () => openSheet("options"));
   for (const b of all(".page > .close")) b.addEventListener("click", goBack);
-  $(".vinyl").addEventListener("click", () => {
+  $(".vinyl").addEventListener("click", (e) => {
+    if (e.detail && !onRecord(e)) return; // 0: by a screen reader or a keyboard
     const now = settings.get("phone-cover");
     setView(now === "1" ? "" : now === "middle" ? "1" : "middle", 900);
   });
@@ -3606,7 +3659,7 @@ function createPhoneUI(engine) {
     if (!touch) return;
     const moved = Math.hypot(e.clientX - touch.x, e.clientY - touch.y), time = performance.now() - touch.at;
     touch = null;
-    if (moved < 12 && time < 600) next();
+    if (moved < 12 && time < 600 && onRecord(e)) next();
   });
   root.addEventListener("pointercancel", () => { touch = null; });
 

@@ -197,18 +197,18 @@ async function lock(viewport, name) {
   await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.wait(3500);
   const types = [];
-  for (let i = 0; i < 3; i++) { types.push((await mode(o)).type.to); await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); }
+  for (let i = 0; i < 3; i++) { types.push((await mode(o)).type.to); await o.tap(); await o.wait(1100); }
   ok(`${name}: taps go 1, 2, 3 and around`, types.join() === "0,1,2" && (await mode(o)).type.to === 0, types.join());
-  await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100);
+  await o.tap(); await o.wait(1100);
   await o.ui(() => Phone.setMode("lock", true)); await o.wait(200);
   ok(`${name}: with the screen off and on it is the same one`, (await mode(o)).type.to === 1);
   await o.ui(() => { Phone.setMode("app", false); Phone.setMode("lock", true); }); await o.wait(200);
   ok(`${name}: also after the phone was unlocked`, (await mode(o)).type.to === 1);
   ok(`${name}: Back is Android's, to the phone's own lock screen`, (await o.ui(() => Phone.back())) === false && (await mode(o)).type.to === 1);
-  for (let i = 0; i < 2; i++) await o.page.mouse.click(viewport.width / 2, 20), await o.wait(1100);
+  for (let i = 0; i < 2; i++) await o.tap(), await o.wait(1100);
   for (const z of [0, 2]) for (let i = 0; i < 3; i++) {
     await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);
-    await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
+    await o.tap(); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
@@ -325,7 +325,7 @@ async function names() {
   const titles = ["Talk", "Is This It", "Reptilia", "Love Takes Miles", "The Adults Are Talking", "Someday", "There Is a Light That Never Goes Out", "Everything You Said Was Going to Happen Finally Happened (2009 Remaster)", "Supercalifragilisticexpialidocious",
     "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", "You Only Live Once", "Ágætis byrjun", "Zażółć gęślą jaźń", "Группа крови", "くるり", "夜に駆ける 2021年リマスター・バージョン", "I", "Brianstorm", "Automatic Stop - Live at Madison Square Garden", "WWWWWWWWWWWWWWWWWWWWWW", "(You Gotta) Fight for Your Right (To Party!)"];
   for (const covered of [false, true]) {
-    if (covered) for (const _ of [1, 2]) await o.page.click(".vinyl"), await o.wait(1200);
+    if (covered) for (const _ of [1, 2]) await o.tap(), await o.wait(1200);
     for (const [i, title] of titles.entries()) {
       await o.play("a", { title, album, id: "" });
       await o.wait(1100);
@@ -483,9 +483,44 @@ async function covers() {
   ok("one that was looked for with the icon is looked for again", (await again(true)) > 0);
   await finish(o, "covers");
 }
+/* Only the vinyl and its cover go to the next view, nothing around them */
+async function tapping() {
+  const o = await open(), view = async () => JSON.stringify([await o.ui(() => localStorage.getItem("real-vinyl:phone-cover") || ""), (await mode(o)).type.to]);
+  await o.play("a"); await comes(o, ".rec.now"); await o.wait(1500);
+  const around = async (name) => {
+    // A grid over the whole screen. What is on neither of them, and no button, must do nothing.
+    const points = await o.ui(() => {
+      const on = (s) => { const e = document.querySelector(s); return +e.style.opacity > 0.1 ? e.getBoundingClientRect() : null; }, r = on(".rec.now"), c = on(".cover.now"), all = [];
+      for (let y = 15; y < innerHeight; y += 45) for (let x = 15; x < innerWidth; x += 55) {
+        if (r && Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2 + 45) continue; // the arm lies on its edge
+        if (c && x > c.left - 4 && x < c.right + 4 && y > c.top - 4 && y < c.bottom + 4) continue;
+        if (document.elementFromPoint(x, y)?.closest("button:not(.vinyl), a, .line, .controls")) continue;
+        all.push([x, y]);
+      }
+      return all;
+    });
+    const before = await view();
+    let wrong = "";
+    for (const [x, y] of points) { await o.page.mouse.click(x, y); if ((await view()) !== before) { wrong = `${x} ${y}`; break; } }
+    ok(`${name}: ${points.length} taps around the vinyl do nothing`, points.length > 20 && !wrong, `${points.length} ${wrong}`);
+    await o.wait(1000);
+    const [x, y] = await o.spot(); await o.page.mouse.click(x, y);
+    ok(`${name}: one on it goes on`, (await view()) !== before);
+    await o.wait(1100);
+  };
+  for (const name of ["big", "middle", "cover"]) await around(name);
+  await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(800);
+  for (const i of [1, 2, 3]) await around(`lock screen ${i}`);
+  // Under its cover the vinyl still counts where it is seen
+  await o.tap(); await o.wait(1100);
+  const at = await o.ui(() => { const r = document.querySelector(".rec.now").getBoundingClientRect(), c = document.querySelector(".cover.now").getBoundingClientRect(); return [r.left + r.width / 2 - 20, c.bottom + 12]; }), before = await view();
+  await o.page.mouse.click(...at);
+  ok("the vinyl under its cover counts too", (await view()) !== before);
+  await finish(o, "tapping");
+}
 /* Songs skipped one right after the other, and quick taps: one movement straight to the last one, and never another album's vinyl */
 async function skipping() {
-  const o = await open(), tap = (y = 250) => o.page.mouse.click(180, y);
+  const o = await open(), tap = o.tap;
   let slow = 0;
   await o.page.route("https://i.discogs.com/**", async (r) => { await new Promise((f) => setTimeout(f, 400)); await r.fallback(); });
   await o.page.route("**/cover/*", async (r) => { if (slow) await new Promise((f) => setTimeout(f, slow)); await r.fallback(); });
@@ -524,7 +559,8 @@ async function skipping() {
   }
   for (const gap of [150, 300, 500]) {
     const views = ["", "middle", "1"], view = () => o.ui(() => localStorage.getItem("real-vinyl:phone-cover") || ""), start = await view(), box = () => o.ui(() => { const b = document.querySelector(".rec.now").getBoundingClientRect(); return [b.left, b.top, b.width]; });
-    await tap(); await o.wait(gap); await tap(); await o.wait(800);
+    const at = await o.spot();
+    await o.page.mouse.click(...at); await o.wait(gap); await o.page.mouse.click(...at); await o.wait(800);
     const then = await box(); await o.wait(400);
     ok(`app: two taps ${gap} ms apart go straight to the last view, as fast as on the lock screen`, (await view()) === views[(views.indexOf(start) + 2) % 3] && String(then) === String(await box()), `${start} ${await view()} ${then} ${await box()}`);
   }
@@ -546,17 +582,17 @@ async function skipping() {
     await clear(); await skip([150, 350, 650, 300, 1500]); await o.wait(500);
     const s = await look(() => seen), type = (await mode(o)).type.to + 1;
     ok(`lock screen ${type}: no other album's vinyl after fast skips`, s.wrong < 200, JSON.stringify(s));
-    await tap(20); await o.wait(1100);
+    await tap(); await o.wait(1100);
   }
   const from = (await mode(o)).type.to;
   await o.ui(() => { window.jumps = []; let was = null; const some = [".rec.now", ".cover.now", ".lock .song", ".lock .name"].map((s) => [...document.querySelectorAll(s)]); (function look() { const now = some.map((all) => { const e = all.reduce((a, b) => (+b.style.opacity > +a.style.opacity ? b : a)), b = e.getBoundingClientRect(); return [+e.style.opacity, b.left, b.top, b.width, b.right]; }), t = performance.now(); if (was && t - was.t < 40) now.forEach((v, i) => { const w = was.now[i]; if ((Math.min(v[4], w[4]) > 0 && Math.abs(v[0] - w[0]) > 0.45) || (v[0] > 0.1 && w[0] > 0.1 && Math.max(Math.abs(v[1] - w[1]), Math.abs(v[2] - w[2])) > 90)) jumps.push([i, ...v, "|", ...w].map((n) => (n.toFixed ? +n.toFixed(2) : n)).join()); }); was = { t, now }; requestAnimationFrame(look); })(); });
   for (const gap of [120, 300, 550]) {
-    const start = (await mode(o)).type.to;
-    await tap(20); await o.wait(gap); await tap(20); await o.wait(850);
+    const start = (await mode(o)).type.to, at = await o.spot(); // the vinyl moves away from under the second one
+    await o.page.mouse.click(...at); await o.wait(gap); await o.page.mouse.click(...at); await o.wait(850);
     const { to, time } = (await mode(o)).type;
     ok(`lock screen: two taps ${gap} ms apart go straight to the last one`, to === (start + 2) % 3 && !time, `${from} ${start} ${to} ${time}`);
   }
-  for (let i = 0; i < 3; i++) await tap(20), await o.wait(150);
+  for (let i = 0; i < 3; i++) await tap(), await o.wait(150);
   await o.wait(900);
   ok("lock screen: and nothing jumps on the way", !(await o.ui(() => jumps.length)), (await o.ui(() => jumps.slice(0, 6))).join("\n"));
   await finish(o, "skipping");
@@ -582,7 +618,7 @@ async function early() {
   ok("then they open", (await words()) === "visible,1,false", await words());
   await finish(o, "early");
 }
-const parts = { early, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+const parts = { early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
