@@ -83,6 +83,47 @@ async function steps(o, name, set) {
   const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);
   ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
 }
+/* The link along the vinyl's edge is never under the arm: wherever it is in the song, beside it or in the hand, on every upright screen.
+ * The arm is measured as thick as it is drawn: its foot, its tube and its head. */
+async function link() {
+  const o = await open();
+  const free = async (name) => {
+    const got = await o.ui(() => {
+      const text = [...document.querySelectorAll(".around text")].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      if (!text) return "no link";
+      const m = text.getScreenCTM(), points = [], s = document.querySelector(".rec.now").getBoundingClientRect().width / 372;
+      for (let i = 0; i < text.getNumberOfChars(); i++) {
+        const a = text.getStartPositionOfChar(i), b = text.getEndPositionOfChar(i), long = Math.hypot(b.x - a.x, b.y - a.y) || 1, up = [(b.y - a.y) / long, -(b.x - a.x) / long];
+        for (const e of [a, b]) for (const h of [-2, 8]) points.push(new DOMPoint(e.x + up[0] * h, e.y + up[1] * h).matrixTransform(m));
+      }
+      const cover = document.querySelector(".cover.now"), c = cover.getBoundingClientRect();
+      if (+cover.style.opacity > 0.1 && points.some((p) => p.x > c.left && p.x < c.right && p.y > c.top && p.y < c.bottom)) return "under the cover";
+      if (points.some((p) => p.x < 4 || p.x > innerWidth - 4)) return "off the screen";
+      let gap = Infinity, where = 0;
+      for (let p = -0.6; p < 1.2; p += 0.02) for (let along = 0; along <= 1.06; along += 0.02) {
+        const n = __realVinyl.ui.getNeedle(p, along), thick = (along < 0.1 ? 24 : along > 0.84 ? 8 : 3) * s;
+        for (const q of points) { const d = Math.hypot(n.x - q.x, n.y - q.y) - thick; if (d < gap) gap = d, where = p; }
+      }
+      return gap >= 1.5 ? "" : `${gap.toFixed(1)} at ${where.toFixed(2)}`;
+    });
+    ok(`${name}: the arm stays off the link`, !got, got);
+  };
+  const names = { one: { title: "Harbour Lights", id: "l1" }, two: { title: "What Ever Happened to Harbour Lights", id: "l2" } };
+  await o.play("a", names.one);
+  await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1);
+  await o.wait(1500);
+  for (const view of ["big", "middle", "cover"]) {
+    for (const lines of ["one", "two"]) { await o.play("a", names[lines]); await o.wait(1300); await free(`${view}, a name in ${lines}`); }
+    await o.tap(); await o.wait(1300);
+  }
+  await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
+  for (const [lines, sizes] of [["2", [0.5, 1, 1.4]], ["1", [0.5, 1.15]]]) for (const z of sizes) for (let i = 0; i < 3; i++) {
+    await o.ui(([z, lines]) => { localStorage.setItem("real-vinyl:phone-clock-size", z); localStorage.setItem("real-vinyl:phone-clock-lines", lines); }, [z, lines]);
+    await o.tap(); await o.wait(1200);
+    await free(`lock screen ${(await mode(o)).type.to + 1}, clock ${z} in ${lines}`);
+  }
+  await finish(o, "link");
+}
 const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.tap(), await o.wait(1200); };
 const tap = (o) => o.tap();
 const arms = [
@@ -91,6 +132,7 @@ const arms = [
 ];
 
 const some = arms.filter(([name]) => name.includes(process.argv[2] || ""));
+if ("link".includes(process.argv[2] || "")) await link();
 const few = async () => { while (some.length) { const a = some.shift(); await arm(...a); } };
 await Promise.all([few(), few(), few()]);
 process.exitCode = bad ? 1 : 0;

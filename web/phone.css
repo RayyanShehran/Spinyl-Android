@@ -142,7 +142,6 @@ svg .f { fill: currentColor; stroke: none; }
 .options .set:nth-of-type(2) { top: 184px; }
 .options .set:nth-of-type(3) { top: 268px; }
 .options .set:nth-of-type(4) { top: 352px; }
-.options .set:nth-of-type(5) { top: 436px; }
 .set .change { opacity: 1; }
 /* The first lock screen, with a frame around its clock */
 .clock .frame { left: 0; top: 0; display: block; border: 2px dashed rgb(255 255 255 / .6); border-radius: 22px; color: #fff; }
@@ -194,6 +193,7 @@ svg .f { fill: currentColor; stroke: none; }
 
 /* ---- lyrics ---- */
 .lyr { color: var(--light); }
+.lyr .vinyl { position: absolute; left: 0; top: 0; width: 318px; height: 348px; }
 .lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
 .lyr .words::before, .lyr .words::after { content: ""; display: block; height: 180px; }
 .lyr .words button { display: block; width: 100%; padding: 5px 0; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -.3px; text-wrap: balance; overflow-wrap: anywhere; text-align: start; opacity: .64; transition: opacity .3s; }
