@@ -169,7 +169,7 @@ async function lock(viewport, name) {
   ok(`${name}: with the screen off and on it is the same one`, (await mode(o)).type.to === 1);
   await o.ui(() => { Phone.setMode("app", false); Phone.setMode("lock", true); }); await o.wait(200);
   ok(`${name}: also after the phone was unlocked`, (await mode(o)).type.to === 1);
-  ok(`${name}: Back is Android's, to the home screen`, (await o.ui(() => Phone.back())) === false && (await mode(o)).type.to === 1);
+  ok(`${name}: Back is Android's, to the phone's own lock screen`, (await o.ui(() => Phone.back())) === false && (await mode(o)).type.to === 1);
   for (let i = 0; i < 2; i++) await o.page.mouse.click(viewport.width / 2, 20), await o.wait(1100);
   for (const z of [0, 2]) for (let i = 0; i < 3; i++) {
     await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);

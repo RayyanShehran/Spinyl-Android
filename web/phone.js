@@ -1326,7 +1326,7 @@ function createPhoneUI(engine) {
       tellScreen();
       resized();
     },
-    /* The Back key. false: Android leaves the app, or goes from the lock screen to the home screen. */
+    /* The Back key. false: Android leaves the app, or shows the phone's own lock screen. */
     back() {
       if (sheet) return goBack(), true;
       if (lyricsOn) return setLyrics(false), true;

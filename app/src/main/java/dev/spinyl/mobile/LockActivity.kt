@@ -68,8 +68,8 @@ class LockActivity : HostActivity() {
         window.insetsController?.hide(WindowInsets.Type.navigationBars())
     }
     override fun leave(then: (HostActivity) -> Unit) = unlock { then(this) }
-    /** To the home screen, after Android has unlocked the phone. If it isn't unlocked, this screen stays. */
-    override fun goBack() = leave { it.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    /** Like the swipe up */
+    override fun goBack() = goAway()
 
     companion object {
         @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy

@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "1a33699";
+  const VERSION = "7536417";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -3243,7 +3243,7 @@ function createPhoneUI(engine) {
       tellScreen();
       resized();
     },
-    /* The Back key. false: Android leaves the app, or goes from the lock screen to the home screen. */
+    /* The Back key. false: Android leaves the app, or shows the phone's own lock screen. */
     back() {
       if (sheet) return goBack(), true;
       if (lyricsOn) return setLyrics(false), true;
