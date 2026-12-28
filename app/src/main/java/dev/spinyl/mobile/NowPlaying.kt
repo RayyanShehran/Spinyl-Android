@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -21,6 +22,9 @@ import android.view.KeyEvent
 import org.json.JSONObject
 import java.io.File
 import java.util.zip.CRC32
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 const val SPOTIFY = "com.spotify.music"
 
@@ -84,6 +88,7 @@ class NowPlaying : NotificationListenerService() {
 
     /** Reads the song on the worker, as its cover has to be saved as a file for the page. */
     private var shownTitle: String? = null
+    private var shownArt = ""
     private fun changed() {
         pausedAt = if (playing) 0 else if (pausedAt == 0L) SystemClock.elapsedRealtime() else pausedAt
         // The record is looked for while the screen is still off, so it is there when it turns on
@@ -91,7 +96,7 @@ class NowPlaying : NotificationListenerService() {
         val now = controller
         background.removeCallbacksAndMessages(null)
         val metadata = now?.metadata
-        // The cover comes a moment after a new song's name
+        // The cover comes a moment after a new song's name. Until then there is none, or Spotify's icon for a missing one.
         val waits = metadata != null && metadata.getString(MediaMetadata.METADATA_KEY_TITLE) != shownTitle && cover(metadata) == null
         background.postDelayed({ tell(now, metadata) }, if (waits) 1200 else 0)
     }
@@ -100,6 +105,9 @@ class NowPlaying : NotificationListenerService() {
         val state = from?.playbackState
         val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
         val id = metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+        val art = cover(metadata)?.let { "https://${Page.HOST}/cover/${keep(it)}" } ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.takeIf { it.startsWith("https://") }
+        // A cover that was there already stays, also if Spotify takes it back for a moment
+        shownArt = art ?: if (title == shownTitle) shownArt else ""
         shownTitle = title
         val song = if (state == null || title.isNullOrEmpty() || id.startsWith("spotify:ad:")) null else JSONObject().apply {
             put("title", title)
@@ -108,7 +116,7 @@ class NowPlaying : NotificationListenerService() {
             put("album", metadata.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty())
             put("id", id)
             put("duration", metadata.getLong(MediaMetadata.METADATA_KEY_DURATION))
-            put("art", cover(metadata)?.let { "https://${Page.HOST}/cover/${keep(it)}" } ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.takeIf { it.startsWith("https://") }.orEmpty())
+            put("art", shownArt)
         }
         main.post {
             // Spotify may go to sleep after a long pause. On the lock screen its last song stays, so it can be played again there.
@@ -126,7 +134,32 @@ class NowPlaying : NotificationListenerService() {
         return song.put("position", (state.position + gone).coerceAtLeast(0)).put("speed", if (state.playbackSpeed > 0) state.playbackSpeed.toDouble() else 1.0).put("playing", playing)
     }
 
-    private fun cover(m: MediaMetadata): Bitmap? = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    private fun cover(m: MediaMetadata?): Bitmap? = (m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.takeUnless { isPlaceholder(it) }
+
+    /**
+     * While a cover loads, Spotify shows a gray icon of a record in its place: two rings around the middle. It is told by the gray at
+     * five distances from the middle, which are in turn as bright as the corners and different from them. web/build.py has the same.
+     */
+    @Synchronized private fun isPlaceholder(cover: Bitmap): Boolean {
+        if (cover === asked) return answer
+        val plain = if (cover.config == Bitmap.Config.HARDWARE) cover.copy(Bitmap.Config.ARGB_8888, false) else cover
+        val small = Bitmap.createScaledBitmap(plain, 48, 48, true)
+        val ground = mutableListOf<Int>()
+        val icon = mutableListOf<Int>()
+        var gray = true
+        for ((far, on) in listOf(0.08 to ground, 0.25 to icon, 0.54 to ground, 0.835 to icon, 1.2 to ground)) for (n in 0 until 8) {
+            val turn = Math.PI * (if (far > 1) 0.25 + n % 4 * 0.5 else n * 0.25)
+            val p = small.getPixel((24 + 24 * far * cos(turn)).toInt().coerceIn(0, 47), (24 + 24 * far * sin(turn)).toInt().coerceIn(0, 47))
+            val rgb = listOf(Color.red(p), Color.green(p), Color.blue(p))
+            if (rgb.max() - rgb.min() > 14) gray = false
+            on += rgb.sum() / 3
+        }
+        asked = cover
+        answer = gray && ground.max() - ground.min() < 40 && icon.max() - icon.min() < 40 && abs(icon.average() - ground.average()) > 30
+        return answer
+    }
+    private var asked: Bitmap? = null
+    private var answer = false
 
     /** Saves a cover under a name made from its own pixels, so the same one is kept once. Returns that name. */
     private fun keep(cover: Bitmap): String {

@@ -12,7 +12,8 @@ export const SONGS = {
   a2: { title: "Second Song", artist: "The Demo Band", album: "Red Album", id: "spotify:track:a2", art: "https://appassets.androidplatform.net/cover/1.jpg", duration: 180000 },
   b: { title: "Glass Orchard with a very long name that goes on and on", artist: "Other People", album: "Nowhere to be found, the long edition", id: "spotify:track:b1", art: "https://appassets.androidplatform.net/cover/2.jpg", duration: 240000 },
 };
-export async function open(viewport = { width: 360, height: 780 }, { scale = 1, token = true, delay = 0, lyrics = true, started = true } = {}) {
+const textOf = (id) => ({ 9: "Red Marble", 7: "Red", 5: "", 4: "180 Gram" })[id]; // 5 and 4 are black
+export async function open(viewport = { width: 360, height: 780 }, { scale = 1, token = true, delay = 0, lyrics = true, started = true, black = false } = {}) {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport, deviceScaleFactor: scale, hasTouch: true });
   const errors = [], asked = [];
   page.on("pageerror", (e) => errors.length < 3 && errors.push(e.stack));
@@ -30,9 +31,9 @@ export async function open(viewport = { width: 360, height: 780 }, { scale = 1, 
     }
     asked.push(u.host + u.pathname + u.search);
     if (delay && u.host === "api.discogs.com") await new Promise((d) => setTimeout(d, delay));
-    if (u.pathname === "/database/search") return json({ results: u.searchParams.get("artist") === "The Demo Band" ? [9, 7].map((id) => ({ id, title: "The Demo Band - Red Album", community: { have: 100 - id }, formats: [{ name: "Vinyl", text: id === 9 ? "Red Marble" : "Red" }] })) : [] });
-    if (/^\/releases\//.test(u.pathname)) return json({ uri: "https://www.discogs.com/release/" + u.pathname.split("/").pop(), formats: [{ name: "Vinyl", text: u.pathname.endsWith("9") ? "Red Marble" : "Red" }], images: ["disc", "back"].map((n) => ({ uri: `https://i.discogs.com/${n}.jpg`, uri150: `https://i.discogs.com/${n}.jpg`, width: 600, height: 600 })) });
-    if (u.host === "i.discogs.com") return r.fulfill({ body: file(/back/.test(u.pathname) ? "record-red-back.jpg" : "record-red.jpg"), headers: { "content-type": "image/jpeg", ...cors } });
+    if (u.pathname === "/database/search") return json({ results: u.searchParams.get("artist") === "The Demo Band" ? (black ? [9, 7, 5, 4] : [9, 7]).map((id) => ({ id, title: "The Demo Band - Red Album", community: { have: 100 - id }, formats: [{ name: "Vinyl", text: textOf(id) }] })) : [] });
+    if (/^\/releases\//.test(u.pathname)) return json({ uri: "https://www.discogs.com/release/" + u.pathname.split("/").pop(), formats: [{ name: "Vinyl", text: textOf(u.pathname.split("/").pop()) }], images: (/[54]$/.test(u.pathname) ? ["black"] : ["disc", "back"]).map((n) => ({ uri: `https://i.discogs.com/${n}.jpg`, uri150: `https://i.discogs.com/${n}.jpg`, width: 600, height: 600 })) });
+    if (u.host === "i.discogs.com") return r.fulfill({ body: file(/back/.test(u.pathname) ? "record-red-back.jpg" : /black/.test(u.pathname) ? "record-black.jpg" : "record-red.jpg"), headers: { "content-type": "image/jpeg", ...cors } });
     if (u.host === "musicbrainz.org") return json({ releases: [] });
     if (u.host === "lrclib.net") return lyrics ? json({ duration: 200, syncedLyrics: Array.from({ length: 40 }, (_, i) => `[${String(i / 12 | 0).padStart(2, 0)}:${String(i % 12 * 5).padStart(2, 0)}.00] ${["Lights across the harbour", "Every boat has gone to sleep", "History doesn't repeat itself but then again it does every single night", "That we never got to keep"][i % 4]}`).join("\n") }) : u.pathname.endsWith("search") ? json([]) : json({}, 404);
     return r.fulfill({ status: 404, headers: cors });

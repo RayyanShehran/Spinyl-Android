@@ -42,7 +42,7 @@ async function start() {
   await finish(o, "first start");
 }
 async function controls() {
-  const o = await open();
+  const o = await open(undefined, { black: true });
   await o.play("a");
   ok("a Discogs photo has its link", await comes(o, ".app > .credit"));
   await o.page.click(".app > .credit");
@@ -56,26 +56,34 @@ async function controls() {
   await o.wait(1200);
   await o.page.click(".choose");
   await o.wait(2500);
-  const kind = () => o.ui(() => { const seen = [...document.querySelectorAll(".kind")].filter((k) => +k.style.opacity > 0.9); return seen.length === 1 ? [seen[0].querySelector(".big").innerText.replace(/\s+/g, " "), ...[...seen[0].querySelectorAll(".about span")].map((e) => e.textContent)] : seen.length; });
-  const swipe = async (dx, dy) => { await o.page.mouse.move(180 - dx / 2, 300); await o.page.mouse.down(); await o.page.mouse.move(180 + dx / 2, 300 + dy, { steps: 6 }); await o.page.mouse.up(); await o.wait(900); };
+  // Its name as it is written, what kind it is, its number, and whether it is in use
+  const kind = () => o.ui(() => { const seen = [...document.querySelectorAll(".kind")].filter((k) => +k.style.opacity > 0.9), said = document.querySelector(".field").ariaLabel; return seen.length === 1 && said.startsWith(`Use this vinyl: ${seen[0].textContent}, `) ? [seen[0].textContent, ...said.slice(18 + seen[0].textContent.length).split(", ")] : [seen.length, said]; });
+  const swipe = async (dx, dy) => { await o.page.mouse.move(180 - dx / 2, 420); await o.page.mouse.down(); await o.page.mouse.move(180 + dx / 2, 420 + dy, { steps: 6 }); await o.page.mouse.up(); await o.wait(900); };
   const lit = () => o.ui(() => [...document.querySelectorAll(".which button")].filter((b) => +b.style.opacity > 0.9).map((b) => b.textContent).join());
   const photo = () => o.ui(() => document.querySelector(".rec.now canvas").dataset.photo), first = await kind();
-  ok("choosing starts with the vinyl in use", first[1] === "Real • In use" && (await lit()) === "Real", String(first));
-  ok("it has no arm, and the link stays", !(await visible(o, ".arm")) && (await visible(o, ".app > .credit")));
+  ok("choosing starts with the vinyl in use", first[1] === "real" && first[3] === "in use" && (await lit()) === "Real", String(first));
+  ok("it has no arm, and the link stays", !(await visible(o, ".arm")) && (await visible(o, ".pick .credit")) && !(await visible(o, ".app > .credit")));
   await shot(o, "choose");
   const was = await photo();
   await swipe(0, 120);
   const second = await kind();
-  ok("a pull down brings the next one", second[0] !== first[0] && second[1] === "Real", String(second));
+  ok("a pull down brings the next one", second[0] !== first[0] && second[1] === "real" && !second[3], String(second));
   await shot(o, "choose-2");
   await swipe(0, 25);
   ok("a small one goes back", (await kind())[0] === second[0]);
-  await o.page.mouse.click(180, 205); await o.wait(900);
+  await o.page.mouse.click(180, 290); await o.wait(900);
   ok("a tap on the one behind brings that one", (await kind())[2] !== second[2], String(await kind()));
   await swipe(0, -120);
   ok("a pull up brings the last one back", (await kind())[2] === second[2], String(await kind()));
   await swipe(-230, 5);
-  ok("sideways is the crate with only made-up ones", (await lit()) === "Made up" && (await o.ui(() => [...document.querySelectorAll(".kind")].map((k) => k.querySelector(".about span").textContent)).then((all) => all.length > 9)) && (await kind())[1] === "Made up from the cover" && /^1 of 9$/.test((await kind())[2]), String(await kind()));
+  ok("sideways is the crate with only made-up ones", (await lit()) === "Made up" && (await kind())[1] === "made up" && (await kind())[2] === "1 of 9", String(await kind()));
+  await o.page.click(".which button[value='0']"); await o.wait(900);
+  await o.page.waitForFunction(() => [...document.querySelectorAll(".kind")].some((k) => /Black/.test(k.textContent)), null, { timeout: 20000 }).catch(() => {});
+  const names = await o.ui(() => [...document.querySelectorAll(".kind")].map((k) => k.textContent));
+  ok("the black ones come after those in color, and two that look the same are one", names.indexOf("Black, 180 Gram") === names.indexOf("Marbled") - 1 && names.filter((n) => /Black/.test(n)).length === 1, names.join());
+  for (let i = 0; i < 6; i++) await swipe(0, 120);
+  ok("a black one is there to use", (await kind())[0] === "Black, 180 Gram", String(await kind()));
+  await o.wait(800); await shot(o, "choose-black");
   ok("Back closes the crates", (await o.ui(() => Phone.back())) === true && (await mode(o)).sheet === null);
   await o.wait(1200); await o.page.click(".choose"); await o.wait(1200);
   await o.page.click(".pick .close"); await o.wait(1200);
@@ -89,21 +97,34 @@ async function controls() {
   ok("a tap on the vinyl uses it and goes back", (await mode(o)).sheet === null && (await photo()) !== was && (await visible(o, ".controls")));
   ok("its stand-in is gone", !(await visible(o, ".deck")));
   await o.page.click(".choose"); await o.wait(1200);
-  ok("it is in use now", (await kind())[0] === second[0] && (await kind())[1] === "Real • In use", String(await kind()));
+  ok("it is in use now", (await kind())[0] === second[0] && (await kind())[3] === "in use", String(await kind()));
   await o.page.click(".which button[value='1']"); await o.wait(900);
   const made = await kind();
-  ok("a tap on the word brings the made-up ones", made[1] === "Made up from the cover", String(made));
+  ok("a tap on the word brings the made-up ones", made[1] === "made up", String(made));
   await o.wait(2500); await shot(o, "choose-made");
   await o.page.mouse.click(180, 330); await o.wait(2500);
   ok("one of those can be used too", !(await visible(o, ".app > .credit")) && (await o.ui(() => __realVinyl.ui.engine.getState().onDisc)) === "made");
   await shot(o, "made-up");
   await o.page.click(".choose"); await o.wait(1200);
-  ok("and is in use", (await kind())[0] === made[0] && / In use$/.test((await kind())[1]) && (await lit()) === "Made up", String(await kind()));
-  await o.page.click(".pick .close"); await o.wait(900);
+  ok("and is in use", (await kind())[0] === made[0] && (await kind())[3] === "in use" && (await lit()) === "Made up", String(await kind()));
+  const dots = () => o.ui(() => [...document.querySelectorAll(".tones button")].map((b) => b.ariaPressed)), before = await photo();
+  ok("there is a dot for each color of the cover", (await dots()).join() === "true,false,false,false" && (await visible(o, ".tones")), String(await dots()));
+  await o.page.click(".tones button:nth-child(3)"); await o.wait(1500); await shot(o, "choose-color-0"); await o.wait(2500);
+  ok("another color is for all of them, and none of those is in use", (await dots())[2] === "true" && (await kind())[0] === made[0] && !(await kind())[3] && !(await visible(o, ".rec.now")), String(await kind()));
+  await shot(o, "choose-color");
+  await o.page.click(".pick .close"); await o.wait(1200);
+  ok("the cross leaves the color too", (await photo()) === before && (await visible(o, ".rec.now")));
+  await o.page.click(".choose"); await o.wait(1200);
+  ok("and it starts with that one again", (await dots())[0] === "true" && (await kind())[3] === "in use", String(await kind()));
+  await o.page.click(".tones button:nth-child(3)"); await o.wait(6000);
+  await o.page.mouse.click(180, 400); await o.wait(3000);
+  ok("a tap uses it in the new color", (await photo()) !== before && (await o.ui(() => __realVinyl.ui.engine.getDesigns().now)) === "marbled:2", await o.ui(() => __realVinyl.ui.engine.getDesigns()?.now));
+  await shot(o, "made-up-color");
   await o.play("b"); await o.wait(5000);
   await o.page.click(".choose"); await o.wait(1200);
   ok("without a real one it opens the made-up ones", (await lit()) === "Made up", await lit());
   await o.page.click(".which button[value='0']"); await o.wait(900);
+  await o.page.waitForFunction(() => /No real/.test(document.querySelector(".nothing").textContent), null, { timeout: 15000 }).catch(() => {});
   ok("and the other crate says so", /No real vinyl/.test(await o.page.textContent(".nothing")) && (await visible(o, ".nothing")));
   await shot(o, "choose-none");
   await o.page.click(".pick .close"); await o.wait(900);
@@ -371,7 +392,35 @@ async function leaving() {
   ok("with any network it is looked for right away", await comes(o, ".app > .credit"));
   await finish(o, "leaving Wi-Fi");
 }
-const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+// The cover comes after the song, and what was made of Spotify's icon for a missing one is gone
+async function covers() {
+  const o = await open(), art = "https://appassets.androidplatform.net/cover/2.jpg";
+  await o.play("b", { art: "" });
+  await o.wait(2500);
+  ok("without its cover no vinyl is made up and none is looked for", !(await visible(o, ".rec.now")) && !o.asked.length, o.asked.join(" "));
+  await o.play("b", { art });
+  ok("with it one is", await comes(o, ".rec.now"));
+  await o.play("a"); await comes(o, ".app > .credit"); await o.wait(4000);
+  const again = async (icon) => {
+    await o.ui(async (icon) => {
+      const c = document.createElement("canvas"), x = c.getContext("2d"), ring = (r, color) => { x.fillStyle = color; x.beginPath(); x.arc(320, 320, (r * 320) / 12, 0, 7); x.fill(); };
+      c.width = c.height = 640;
+      x.fillRect(0, 0, 640, 640);
+      for (const [r, color] of [[11, "#b3b3b3"], [9, "#000"], [4, "#b3b3b3"], [2, "#000"]]) ring(r, color);
+      if (icon) await __realVinyl.save("art:" + Spicetify.Player.data.item.metadata.album_uri, c.toDataURL("image/webp", 0.85));
+      localStorage.removeItem("real-vinyl:phone-covers");
+    }, icon);
+    await o.page.reload();
+    await o.page.waitForFunction(() => sent.some((m) => m.what === "ready"));
+    const before = o.asked.length;
+    await o.play("a"); await comes(o, ".app > .credit"); await o.wait(1000);
+    return o.asked.slice(before).filter((u) => /search/.test(u)).length;
+  };
+  ok("an album with its own cover keeps its vinyl", (await again(false)) === 0);
+  ok("one that was looked for with the icon is looked for again", (await again(true)) > 0);
+  await finish(o, "covers");
+}
+const parts = { covers, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

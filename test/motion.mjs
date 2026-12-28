@@ -67,11 +67,11 @@ async function app() {
   await o.wait(1500);
   await during(o, "app: the cover comes", () => o.page.click(".vinyl"));
   await during(o, "app: the cover goes", () => o.page.click(".vinyl"));
-  const swipe = async () => { await o.page.mouse.move(270, 240); await o.page.mouse.down(); await o.page.mouse.move(130, 240, { steps: 14 }); await o.page.mouse.up(); };
+  const swipe = async () => { await o.page.mouse.move(270, 420); await o.page.mouse.down(); await o.page.mouse.move(130, 420, { steps: 14 }); await o.page.mouse.up(); };
   await o.page.click(".choose"); await o.wait(3500); await o.ui(() => Phone.back()); await o.wait(1200); // so all vinyls are there
   await during(o, "app: choosing opens", () => o.page.click(".choose"), 1300, true);
   await during(o, "app: one swipe", swipe, 1300, true);
-  await during(o, "app: that one is used", () => o.page.mouse.click(180, 240), 2500, true);
+  await during(o, "app: that one is used", () => o.page.mouse.click(180, 420), 2500, true);
   await o.page.click(".choose"); await o.wait(1500); await swipe(); await o.wait(800);
   await during(o, "app: choosing closes without a change", () => o.ui(() => Phone.back()), 1500, true);
   await during(o, "app: the settings open", () => o.page.click(".gear"));

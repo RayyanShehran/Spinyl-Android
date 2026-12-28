@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "87c7d95";
+  const VERSION = "0b13699";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -587,7 +587,7 @@
   const unjoined = t => t.replace(JOINT, " ").trim() || t;
   const spellings = t => [...new Set([t, ...(unjoined(t) === t ? [] : [" & ", " + ", " and "].map(j => t.replace(JOINT, j).trim()))])];
   // Calls onFirst as soon as the best record is known. The rest is for "Try another photo".
-  async function searchDiscogs(song, alive, art, onFirst) {
+  async function searchDiscogs(song, alive, art, onFirst, onlyBlack) {
     const album = clean(song.album);
     const ask = (names, page) => discogs("/database/search", { type: "release", format: "Vinyl", ...names, per_page: 100, ...(page && { page }) });
     let names = { artist: unjoined(song.artist), release_title: unjoined(album) }, found = await ask(names);
@@ -603,6 +603,7 @@
       .sort((a, b) => (b.community?.have || 0) - (a.community?.have || 0));
     // Bootlegs often carry other pictures than the album's
     const official = r => !/unofficial|test pressing|white label|\b7"|interview/i.test(textOf(r));
+    if (onlyBlack) return all.filter(r => !isColored(r) && official(r)).slice(0, 14);
     const special = all.filter(r => isColored(r) && official(r) && (itself(r) || !isPicture(textOf(r)))).map(r => ({ r, at: taste(textOf(r), cover) + (itself(r) ? 0 : 50) })).sort((a, b) => a.at - b.at).map(o => o.r);
     const colored = special.slice(0, 7), hits = [...colored, ...all.filter(r => !isColored(r) && official(r)).slice(0, 14),
       // Unofficial ones in color at least carry the album's name
@@ -997,15 +998,17 @@
   // The designs for an album, the one that suits it best first. The same album always gets the same ones.
   // A design is a style and the number of the cover's color that the vinyl has, such as "marbled:1".
   const STYLES = ["marbled", "splatter", "picture disc", "half and half", "color in color", "galaxy", "smoke", "glitter", "zoetrope"];
+  let handed = null; // { of, made, url }
   let designed = null; // of the album that plays
   async function designsFor(song) {
     if (designed?.id === song.id) return designed.designs;
+    await artOf(song); if (designed?.id === song.id) return designed.designs;
     const img = song.art && await rvLoadFirst([song.art.replace("ab67616d00001e02", "ab67616d0000b273"), song.art]) || await rvLoadFirst([await load("art:" + song.id) || ""]); // the large one if there is one, or the saved copy
     if (!img) return null; keepArt(song, img);
     const cover = img.close ? img : await createImageBitmap(img), { base, inks } = readCover(cover), seed = [...song.id].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
     // Vinyl in a dull color looks dull, so there the picture itself goes on the record
     const dull = Math.max(...base) - Math.min(...base) < 60, colored = seed & 4 ? ["marbled", "splatter"] : ["splatter", "marbled"], order = dull ? ["picture disc", ...colored] : [...colored, "picture disc"];
-    const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });
+    const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });
     const before = designed?.cover; if (before) setTimeout(() => giveBack(before), 30e3);
     designed = { id: song.id, cover, designs: [...order, ...STYLES.filter(s => !order.includes(s))].map(s => make(s + ":0")), make, colors: [base, ...inks], small: made => press(cover, made, seed, 144) }; return designed.designs;
   }
@@ -1136,6 +1139,31 @@
     if (maySearch()) return void setTimeout(comeBack, 1000);
     for (const [id, q] of searches) if (!q.got.length) { q.stop = true; searches.delete(id); if (id === song?.id && !choices.some(o => !o.made)) update(true); }
   }
+  async function artOf(s) {
+    for (let i = 0; i < 24 && !s.art; i++) { const now = readSong(); if (now?.id !== s.id) return; if (now.art) s.art = now.art; else await new Promise(r => setTimeout(r, 250)); }
+  }
+  // Until the end of 2026 Spotify's gray icon for a cover that isn't loaded yet was taken for the cover (see isPlaceholder in NowPlaying.kt).
+  // What was found and kept in its colors is given up, once.
+  function isPlaceholder(d) { // 48 x 48 pixels
+    const ground = [], icon = []; let gray = true;
+    for (const [far, on] of [[0.08, ground], [0.25, icon], [0.54, ground], [0.835, icon], [1.2, ground]]) for (let n = 0; n < 8; n++) {
+      const turn = Math.PI * (far > 1 ? 0.25 + n % 4 * 0.5 : n * 0.25), at = v => Math.min(47, Math.max(0, Math.floor(24 + 24 * far * v))), k = (at(Math.sin(turn)) * 48 + at(Math.cos(turn))) * 4, rgb = [d[k], d[k + 1], d[k + 2]];
+      if (Math.max(...rgb) - Math.min(...rgb) > 14) gray = false; on.push((rgb[0] + rgb[1] + rgb[2]) / 3);
+    }
+    const span = l => Math.max(...l) - Math.min(...l), mean = l => l.reduce((a, b) => a + b) / l.length;
+    return gray && span(ground) < 40 && span(icon) < 40 && Math.abs(mean(icon) - mean(ground)) > 30;
+  }
+  let withoutIcons = null; // before anything saved is used
+  async function dropPlaceholders() {
+    if (ls.get("phone-covers") === "1") return;
+    const x = new OffscreenCanvas(48, 48).getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high";
+    for (const k of await store("readonly", s => s.getAllKeys()) || []) if (/^art:/.test(k)) {
+      const img = await rvLoadArtwork(await load(k)).catch(() => null); if (!img) continue;
+      x.drawImage(img, 0, 0, 48, 48); giveBack(img); const id = k.slice(4);
+      if (isPlaceholder(x.getImageData(0, 0, 48, 48).data)) { for (const o of [k, "pick10:" + id]) await drop(o); for (const o of ["dg16:", "ca16:"]) await dropKept(o + id); }
+    }
+    ls.set("phone-covers", "1");
+  }
   let blanks = 0, lastLog = null;
   async function update(force) {
     if (!ui.isOn()) return;
@@ -1149,7 +1177,7 @@
     if (s.id !== song?.id || !force) countPlay(s);
     song = s; away = null; const mine = ++job, alive = () => mine === job;
     for (const [id, q] of searches) if (id !== s.id) { q.stop = true; searches.delete(id); }
-    const own = await load("own:" + s.id); if (!alive()) return;
+    await (withoutIcons ||= dropPlaceholders().catch(() => {})); const own = await load("own:" + s.id); if (!alive()) return;
     pick = 0;
     if (own) { choices = [{ url: own.url || own, px: own.px, own: true }]; return showChoice(); }
     const kept = !LEFT_OUT.includes("photos") && await recall(s.id); if (!alive()) return;
@@ -1163,7 +1191,7 @@
     clear();
     if (!maySearch() || LEFT_OUT.includes("photos")) { away = {}; return showMade(s, alive); }
     if (!ui.isShown()) { song = null; takeOff(); return; } // don't search while hidden
-    showNone("Looking for the real record…");
+    showNone("Looking for the real record…"); await artOf(s); if (!alive()) return;
     try {
       const q = lookUp(s); lastLog = Object.assign(q.log, { of: `${s.artist} | ${s.album}` }); let found = false;
       // A long search shows the makeshift record meanwhile. A real one replaces it.
@@ -1213,6 +1241,30 @@
     else if (c && age(c) > SIX_HOURS - SOON && navigator.onLine && !c.loading) { const id = song.id, list = choices; renew(c).then(() => { if (song?.id !== id || choices !== list) return; if (choices[pick] === c) showChoice(); const real = list.filter(o => !o.made); keep(id, { at: foundAt, list: real, pick: real.indexOf(c) }); }).catch(() => {}); }
     tend();
   }, 60e3);
+  const noBlack = new Set(); // albums without any
+  let blackOf = ""; // the album whose black records are being looked for
+  async function findBlack() {
+    const s = song, id = s?.id, wants = () => !choices.some(o => o.own || o.black); // once found they are saved with the others
+    if (!id || blackOf || noBlack.has(id) || !wants() || !ls.get("token") || !maySearch()) return;
+    const here = () => song?.id === id && maySearch(); let found = 0, whole = true; blackOf = id;
+    try {
+      await searches.get(id)?.all.catch(() => {}); await new Promise(r => setTimeout(r, 300)); if (!here() || !wants()) return;
+      if (!choices.some(o => !o.made)) return void noBlack.add(id); // then the search has been through the black ones too
+      const log = newLog(), cover = log.cover = await coverColors(s).catch(() => []), hits = await searchDiscogs({ ...s, log }, here, cover, () => {}, true);
+      const has = r => choices.some(o => !o.made && !o.archive && o.from?.[0] === r.id), jobs = [];
+      const look = n => jobs[n] ||= has(hits[n]) ? [] : photosOf(hits[n].id, 50 + n, here, undefined, log).catch(() => { whole = false; return []; });
+      for (let n = 0; n < hits.length && here(); n++) { // the most popular first, and always two at a time
+        if (hits[n + 1]) look(n + 1);
+        const photos = await look(n), o = photos.filter(o => !o.wrong && o.px >= SMALL).sort(order)[0]; if (lost.has(hits[n].id)) whole = false;
+        // Many pressings look exactly the same: one of those is enough
+        if (!o || !here() || has(hits[n]) || choices.some(c => !c.made && !!c.dark === !!o.dark && sameSide(c, o))) continue;
+        o.black = true; found++; choices = [...choices, o]; text();
+      }
+      if (!here()) return;
+      if (found) { const real = choices.filter(o => !o.made); keep(id, { at: foundAt || Date.now(), list: real, pick: Math.max(0, real.indexOf(choices[pick])) }); }
+      else if (whole) noBlack.add(id);
+    } catch {} finally { blackOf = ""; text(); }
+  }
   // The other records of an album, once someone wants to see them
   let filling = 0;
   function fill() { const id = song?.id, list = choices;
@@ -1980,7 +2032,7 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [-92, 84, 372], cover: [65, 82, 220], list: [35, 226, 290], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], cover: [65, 82, 220], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -2060,6 +2112,25 @@ function phName(text) {
   return best;
 }
 
+/* A vinyl's name: on one line as large as it fits, else on two smaller ones. What is longer still ends in dots. */
+function phKindSize(text) {
+  const pen = document.createElement("canvas").getContext("2d"), words = text.trim().split(/\s+/);
+  for (let size = 40; size > 19; size--) {
+    pen.font = PH_FONT.replace("100px", `${size}px`);
+    pen.letterSpacing = `${-0.025 * size}px`;
+    let lines = 1, line = "", fits = true;
+    for (const word of words) {
+      const more = line ? `${line} ${word}` : word;
+      if (pen.measureText(more).width <= 318) { line = more; continue; }
+      fits &&= pen.measureText(word).width <= 318;
+      if (line) lines++;
+      line = word;
+    }
+    if (fits && (lines === 1 || (lines === 2 && size <= 28))) return size;
+  }
+  return 19;
+}
+
 /* Draws hours over minutes in the svg `el`: each digit in the middle of its own field, all as high as Samsung's */
 function phFace(el, hours, minutes, font) {
   const pen = document.createElement("canvas").getContext("2d"), { width, height, digit, widest } = PH_CLOCK;
@@ -2117,13 +2188,12 @@ function createPhoneUI(engine) {
         <div class=controls><button class=choose>${phIcon("disc")}Vinyl</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify to see its vinyl here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
-      <div class=crates><div class=crate><i></i></div><div class=crate><i></i></div></div>
       <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
         <div class=which><button value=0>Real</button><button value=1>Made up</button></div>
         <p class=nothing></p><p class=nothing></p>
         <button class=field aria-label="Use this vinyl"></button>
-        <div class=kinds></div><span class=hint>Pull down for the next one, tap to use it</span>
-        <button class=find>${phIcon("find", 22)}Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
+        <div class=kinds></div><div class=tones role=group aria-label="Color of the vinyl"></div><a class=credit>Data provided by Discogs</a>
+        <button class=find><i>${phIcon("find", 22)}</i>Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
       <a class=credit>Data provided by Discogs</a>
       <div class="page options" role=dialog aria-label=Settings><h2>Settings</h2>
         <div class=set>Lock screen<div data-key=lock><button value=1>On</button><button value=0>Off</button></div></div>
@@ -2264,10 +2334,13 @@ function createPhoneUI(engine) {
 
   /* Choosing: two record crates next to each other, one with the real vinyls and one with those made up from the cover. In each the one
    * in front stands before the others. `pick0` and `pick1` are the numbers of those in front, with everything between two of them while
-   * they move, and `crate` is the crate that is on the screen. The next one comes when the one in front goes down into the crate. */
+   * they move, and `crate` is the crate that is on the screen. The next one comes when the one in front goes down, where it fades away. */
   const APART = 372, BEHIND = 3; // from crate to crate, and how many are seen behind the one in front
   let kinds = []; // the vinyls to choose from, see fillList: each has its `crate` and its number `n` in there
   let worn = null; // the one that is on
+  let tone = 0; // the number of the cover's color that the made-up ones have, and
+  let wornTone = 0; // that of the one that is on
+  const isWorn = (k) => k === worn && (!k.made || tone === wornTone); // in another color it isn't the record that is on
   let carried = null; // the one that was just chosen: its picture is on the record, in `before`, until the engine has it
   const inCrate = (c) => kinds.filter((k) => k.crate === c);
   const depth = (k) => k.n - value("pick" + k.crate); // 0 in front, more behind it, less than 0 on the way down
@@ -2275,10 +2348,10 @@ function createPhoneUI(engine) {
   const inUse = () => worn || { crate: moves.crate.to, n: value("pick" + moves.crate.to) };
   function pickBox(k, h) {
     const d = depth(k), front = 1 - Math.min(1, Math.abs(d)), [, top, size] = PH_APP.list, back = Math.min(BEHIND + 1, Math.max(0, d));
-    const s = (size - 16 * back) * (1 - 0.045 * value("dip") * front);
-    return [180 + aside(k.crate) - s / 2, top - 32 * back + 270 * Math.min(1, Math.max(0, -d)) + (size - 16 * back - s) / 2 + 760 * (1 - h), s];
+    const s = (size - 18 * back) * (1 - 0.045 * value("dip") * front);
+    return [180 + aside(k.crate) - s / 2, top - 26 * back + 230 * Math.min(1, Math.max(0, -d)) + (size - 18 * back - s) / 2 + 760 * (1 - h), s];
   }
-  const seenIn = (k) => { const d = depth(k); return d <= -1 || Math.abs(aside(k.crate)) >= 360 ? 0 : 1 - Math.min(1, Math.max(0, d - BEHIND)); };
+  const seenIn = (k) => { const d = depth(k); return d <= -1 || Math.abs(aside(k.crate)) >= 360 ? 0 : d < 0 ? 1 - PH_EASE((-d - 0.35) / 0.65) : 1 - Math.min(1, Math.max(0, d - BEHIND)); };
 
   function pose() {
     const [at, high] = armNow();
@@ -2339,7 +2412,7 @@ function createPhoneUI(engine) {
     const cover = middle(q.cover), bare = pastDisc(q), under = phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
     const inside = (b) => [b[0] + 0.1 * b[2], b[1] + 0.1 * b[2], 0.8 * b[2]]; // a cover in the place of a record
     place(nowRec, beside(under, comes), 300);
-    show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, seenIn(worn), q.h) : 1));
+    show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? seenIn(worn) : 0, q.h) : 1));
     place(nowCover, beside(cover, comes), 300);
     show(nowCover, q.covered > 0 ? 1 : 0);
     place(lone, beside(inside(under), comes), 300);
@@ -2422,7 +2495,7 @@ function createPhoneUI(engine) {
     let arriving = false;
     for (const k of kinds) {
       const front = Math.abs(depth(k)) < 0.5, there = k.disc ? Math.min(1, (clock - k.since) / 250) : 0;
-      const seen = h > 0 && k !== worn ? seenIn(k) * (front ? 1 : there) : 0;
+      const seen = h > 0 && !isWorn(k) ? seenIn(k) * (front ? 1 : there) * (k === worn ? h : 1) : 0;
       if (seen <= 0.004) continue;
       arriving ||= there > 0 && there < 1;
       // The one that is on has 0. Those before it are above, and those behind it below.
@@ -2471,16 +2544,20 @@ function createPhoneUI(engine) {
     // While choosing, the link is there for every photo from Discogs on the screen, also behind another one
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
-    show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * phMix(here, near, h) : 0);
-    all(".crate", app).forEach((el, c) => { show(el, h > 0 ? 1 : 0); el.style.transform = `translate(${aside(c).toFixed(2)}px,${(320 * (1 - h)).toFixed(2)}px)`; });
+    show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * first(h) * here : 0);
     if (h > 0) {
       for (const k of kinds) {
         const d = depth(k);
         show(k.text, (1 - PH_EASE(Math.abs(d) * 2)) * close(k.crate));
-        k.text.style.transform = `translate(${aside(k.crate).toFixed(2)}px,${(-24 * d).toFixed(2)}px)`;
+        k.text.style.transform = `translate(${aside(k.crate).toFixed(2)}px,${(-12 * d).toFixed(2)}px)`;
       }
-      show($(".hint", app), 0.7 * Math.max(0, ...[0, 1].map((c) => +(inCrate(c).length > 0) * close(c))));
-      all(".which button", app).forEach((b, c) => { b.style.opacity = (0.34 + 0.66 * close(c)).toFixed(3); });
+      const c = value("crate") < 0.5 ? 0 : 1, front = inCrate(c)[Math.round(moves["pick" + c].to)], credit = $(".credit", $(".pick"));
+      show(credit, 0.8 * near);
+      if (near > 0) credit.dataset.url = (front?.link ? front : kinds.find((k) => k.link && seenIn(k) > 0) || front)?.link || "";
+      show($(".tones"), $(".tones").childElementCount > 1 ? close(1) : 0);
+      const label = front ? `Use this vinyl: ${front.name}, ${front.made ? "made up" : "real"}, ${front.n + 1} of ${inCrate(c).length}${isWorn(front) ? ", in use" : ""}` : "";
+      if (field.ariaLabel !== label) field.ariaLabel = label;
+      all(".which button", app).forEach((b, c) => { b.style.opacity = (0.38 + 0.62 * close(c)).toFixed(3); });
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
     }
     show(lyr, PH_EASE((r - 0.6) / 0.4));
@@ -2811,7 +2888,7 @@ function createPhoneUI(engine) {
     } else if (state.onDisc === "none" && moves.vinyl.to === 1 && !carried) go("vinyl", 0, 500);
     // The last album's record may still be known here after it left the screen
     root.classList.toggle("discogs", state.onDisc === "discogs" && (!state.late || albumShown !== song?.album));
-    for (const a of all(".credit")) a.dataset.url = state.discogsUrl;
+    for (const a of all(".credit")) if (!a.closest(".pick")) a.dataset.url = state.discogsUrl;
     $(".token").textContent = state.hasToken ? "Change Discogs token" : "Add Discogs token";
     if (sheet === "list") fillList(); else fillAhead();
     drawSetup();
@@ -2924,6 +3001,7 @@ function createPhoneUI(engine) {
 
   /* ---- choosing a vinyl, the settings and the token: each takes the place of the main screen's text ---- */
   function openSheet(name) {
+    wanted = null;
     if (name === "list") fillList(true);
     else if (sheet === "list" && worn) go("pick" + worn.crate, worn.n, 800), go("crate", worn.crate, 800); // left without a change
     sheet = name;
@@ -2953,41 +3031,78 @@ function createPhoneUI(engine) {
   $(".find").addEventListener("click", () => phone.send("open", engine.getState().find));
   $(".mine").addEventListener("click", () => { if (engine.getState().source !== "own") return photo.click(); closeAll(); engine.removeOwnPhoto(); });
   let listOf = "", kindsOf = "";
-  const kindOfVinyl = (key, name, sub, more) => ({ key, name, sub, ...more });
+  const kindOfVinyl = (key, name, more) => ({ key, name, ...more });
   async function fillList(fresh, ahead) {
+    if (fresh && !ahead) engine.findBlack();
     const { records, now, searching } = engine.getRecords(), state = engine.getState(), album = song?.album, own = state.source === "own";
     const key = [album, now, choices[pick]?.made, state.source, searching, ...records.map((r) => r.key + r.url.length)].join("|");
     if (key === listOf && !fresh) return;
     listOf = key;
-    $(".mine").innerHTML = own ? phIcon("close", 22) + "Remove photo" : phIcon("photo", 22) + "My photo";
+    $(".mine").innerHTML = own ? `<i>${phIcon("close", 22)}</i>Remove photo` : `<i>${phIcon("photo", 22)}</i>My photo`;
     if (fresh && !ahead && away && state.note) phone.onNote(state.note); // why a real one can't be shown right now
     const list = own
-      ? [kindOfVinyl("own", "Your photo", "Added by you", { crate: 0, url: choices[pick].url })]
+      ? [kindOfVinyl("own", "Your photo", { crate: 0, url: choices[pick].url })]
       : records.map((r) => {
         const c = choices.find((o) => o.from && o.from + "" === r.key);
-        return kindOfVinyl("real " + r.key, r.name, "Real", { crate: 0, url: r.url, link: c && !c.archive ? discogsLink(c) : "", use: () => engine.showRecord(r.key) });
+        return kindOfVinyl("real " + r.key, r.name, { crate: 0, url: r.url, link: c && !c.archive ? discogsLink(c) : "", use: () => engine.showRecord(r.key) });
       });
     const had = kinds.filter((k) => k.made && kindsOf === album && !own);
+    if (had.length && fresh) setTone(await toneOf());
     setKinds(list.concat(had), album, fresh);
     if (own || had.length) return;
-    const designs = await designsFor(readSong()).catch(() => null);
+    const designs = await designsFor(readSong()).catch(() => null), first = await toneOf();
     if (!designs || song?.album !== album || kinds.some((k) => k.made) || engine.getState().source === "own") return;
-    setKinds(kinds.concat(designs.map((d) => { const style = d.made.split(":")[0]; return kindOfVinyl("made " + style, style.replace(/^./, (c) => c.toUpperCase()), "Made up from the cover", { crate: 1, made: d.made, style, press: d.press, use: () => wearMade(d.made) }); })), album, fresh);
+    tone = first;
+    setKinds(kinds.concat(designs.map((d) => {
+      const style = d.made.split(":")[0], k = kindOfVinyl("made " + style, style.replace(/^./, (c) => c.toUpperCase()), { crate: 1, style, made: `${style}:${tone}` });
+      return Object.assign(k, { press: () => designed.make(k.made).press(), use: () => ((handed = { of: designed.id, made: k.made, url: k.url }), wearMade(k.made)) });
+    })), album, fresh);
+  }
+  /* The color that the made-up ones start with: that of the one that is on, or of the last one that was */
+  async function toneOf() {
+    const last = choices[pick]?.made || await load("design:" + readSong()?.id).catch(() => "") || "";
+    return +String(last).split(":")[1] || 0;
+  }
+  /* The made-up ones in another of the cover's colors. Each keeps its old look until the new one is there. */
+  function setTone(now) {
+    if (now === tone) return;
+    tone = now;
+    wanted = null;
+    for (const k of kinds) if (k.made) Object.assign(k, { made: `${k.style}:${tone}`, url: null, old: true, rough: false, failed: false });
+    drawTones();
+    loadNear();
+    draw();
+  }
+  function drawTones() {
+    const colors = kinds.some((k) => k.made) && designed ? designed.colors : [], box = $(".tones"), key = colors.join("|");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.replaceChildren(...colors.map((rgb, n) => {
+        const b = document.createElement("button");
+        b.ariaLabel = `Color ${n + 1} of the cover`;
+        b.style.setProperty("--tone", `rgb(${rgb.map(Math.round)})`);
+        b.addEventListener("click", () => setTone(n));
+        return b;
+      }));
+    }
+    [...box.children].forEach((b, n) => { b.ariaPressed = String(n === tone); });
   }
   function setKinds(list, album, fresh) {
     const old = new Map(kindsOf === album ? kinds.map((k) => [k.key, k]) : []), front = [0, 1].map((c) => inCrate(c)[Math.round(moves["pick" + c].to)]?.key);
-    const made = choices[pick]?.made?.split(":")[0], { now, searching } = engine.getRecords(), own = engine.getState().source === "own";
+    const made0 = choices[pick]?.made, made = made0?.split(":")[0], { now, searching } = engine.getRecords(), own = engine.getState().source === "own";
     kinds = list.map((k) => {
       const had = old.get(k.key);
       if (had && had.url === k.url) return Object.assign(had, { use: k.use, name: k.name });
-      k.text = phEl("<div class=kind><b class=big><span></span></b><div class=about><span></span><span></span></div></div>");
-      writeBig($(".big span", k.text), k.name);
+      k.text = phEl("<b class=kind></b>");
+      k.text.textContent = k.name;
+      k.text.style.fontSize = `${phKindSize(k.name)}px`;
       return k;
     });
     kindsOf = album;
     for (const c of [0, 1]) inCrate(c).forEach((k, n) => { k.n = n; });
     worn = kinds.find((k) => (made ? k.style === made : k.key === "own" || k.key === "real " + now)) || null;
-    for (const k of kinds) [`${k.sub}${k === worn ? " • In use" : ""}`, `${k.n + 1} of ${inCrate(k.crate).length}`].forEach((t, i) => { all(".about span", k.text)[i].textContent = t; });
+    if (worn?.made) wornTone = +made0.split(":")[1] || 0;
+    drawTones();
     $(".kinds").replaceChildren(...kinds.map((k) => k.text));
     [searching ? "Looking for real vinyls…" : maySearch() || !navigator.onLine ? "No real vinyl found for this album" : "Real vinyls of new albums load on Wi-Fi",
       own ? "Remove your photo to choose one of these" : "Making them up from the cover…"].forEach((t, c) => { all(".nothing")[c].textContent = t; });
@@ -3000,21 +3115,26 @@ function createPhoneUI(engine) {
     loadNear();
     draw();
   }
-  let loading = false;
+  let loading = false, wanted = null; // tapped before its picture was there
   const FAR = 6; // the pictures of those further away are given back
   /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
   async function loadNear() {
     if (loading) return;
     const c = moves.crate.to, near = (c, steps) => { const at = Math.round(moves["pick" + c].to); return steps.map((n) => inCrate(c)[at + n]); };
     for (const k of kinds) if (k.disc && Math.abs(k.n - Math.round(moves["pick" + k.crate].to)) > FAR) k.disc.width = 0, k.disc = null;
-    const k = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && !k.disc && !k.failed);
+    // In another color the ones on the screen are there at once as small pictures, and then as sharp ones
+    const quick = near(c, [0, 1, 2, 3]).find((k) => k?.old && k.disc && !k.rough && !k.failed);
+    const k = quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
     if (!k) return;
     loading = true;
     try {
-      k.url ||= await k.press();
-      k.disc = await discOf(k.url);
-      k.since = performance.now();
-      draw();
+      const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url);
+      if (look === k.made) { // not in another color meanwhile
+        if (!k.disc) k.since = performance.now();
+        Object.assign(k, quick ? { disc, rough: true } : { url, disc, old: false });
+        draw();
+        if (wanted === k && !k.old && sheet === "list" && inCrate(moves.crate.to)[Math.round(moves["pick" + moves.crate.to].to)] === k) useKind(k);
+      }
     } catch { k.failed = true; }
     loading = false;
     loadNear();
@@ -3029,7 +3149,7 @@ function createPhoneUI(engine) {
     }, 2500);
   }
 
-  /* The finger pulls the one in front down into the crate, or the last one up again. Sideways it brings the other crate. A tap uses the one
+  /* The finger pulls the one in front down and away, or the last one up again. Sideways it brings the other crate. A tap uses the one
    * in front, or brings the one behind it. */
   const field = $(".field"), OUT = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 - (1 - u) ** 3);
   let swipe = null; // { x, y, way, from, near, trail }
@@ -3086,8 +3206,9 @@ function createPhoneUI(engine) {
   let carrying = 0;
   function useKind(k) {
     if (!k) return;
-    if (k === worn || !k.use) return closeAll();
-    if (!k.disc) return; // still being made
+    if (isWorn(k) || !k.use) return closeAll();
+    if (!k.disc || k.old) return void (wanted = k); // still being made
+    wanted = null;
     // From here on it is the record itself, so it goes under the arm and the cover like any other
     before.width = before.height = k.disc.width;
     before.getContext("2d").drawImage(k.disc, 0, 0);
@@ -3095,6 +3216,7 @@ function createPhoneUI(engine) {
     if (moves.vinyl.to !== 1) jump("vinyl", 1);
     carried = k;
     worn = k;
+    wornTone = tone;
     go("pick" + k.crate, k.n, 800);
     k.use();
     closeAll();
@@ -3381,7 +3503,7 @@ function createPhoneUI(engine) {
     showReal: () => { const n = choices.findIndex(o => !o.made); if (n >= 0) { const before = pick; pick = n; choose(before); } },
     showDesign: async () => { await save("mine2:" + song.id, "design"); update(true); },
     // The real records that were found so far. Made-up designs have their own picker.
-    getRecords: () => (fill(), { records: choices.filter(o => !o.made && !o.own && o.url).map(o => ({ key: o.from + "", url: o.url, name: (o.name || (o.dark ? "Black" : "Other pressing")) + (choices.some(c => !c.made && !c.archive && c.from && c.from[0] === o.from[0] && c.from[1] < o.from[1]) && !o.archive ? ", other side" : "") })), now: choices[pick]?.from ? choices[pick].from + "" : "", searching: filling > 0 || (!!song && searches.has(song.id)) }),
+    findBlack, getRecords: () => (fill(), { records: choices.filter(o => !o.made && !o.own && o.url).map(o => ({ key: o.from + "", url: o.url, name: (o.dark && !/black/i.test(o.name || "") ? ["Black", o.name].filter(Boolean).join(", ") : o.name || "Other pressing") + (choices.some(c => !c.made && !c.archive && c.from && c.from[0] === o.from[0] && c.from[1] < o.from[1]) && !o.archive ? ", other side" : "") })), now: choices[pick]?.from ? choices[pick].from + "" : "", searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)) }),
     showRecord: key => { const n = choices.findIndex(o => o.from && o.from + "" === key); if (n >= 0 && n !== pick) { const before = pick; pick = n; choose(before); } },
     getDesigns: () => designed && choices[pick]?.made ? { now: choices[pick].made, styles: STYLES, colors: designed.colors, small: designed.small } : null,
     setDesign: made => { if (wear(made)) choose(); },

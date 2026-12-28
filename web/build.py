@@ -55,6 +55,71 @@ js = swap(js, 'document.addEventListener("visibilitychange", wake);', '''documen
     disc.style.transform = `rotate(${ang}deg)`;
   });''')
 js = swap(js, 'if (ui.isShown() && !inHand) {', 'if (ui.isShown() && !inHand && !document.hidden) {')
+# Android may tell the cover a moment after the song. A vinyl can only be designed, and a real one in its colors be found, once it is there.
+js = swap(js, 'if (designed?.id === song.id) return designed.designs;', 'if (designed?.id === song.id) return designed.designs;\n    await artOf(song); if (designed?.id === song.id) return designed.designs;')
+js = swap(js, 'showNone("Looking for the real record…");\n', 'showNone("Looking for the real record…"); await artOf(s); if (!alive()) return;\n')
+js = swap(js, 'let blanks = 0, lastLog = null;', '''async function artOf(s) {
+    for (let i = 0; i < 24 && !s.art; i++) { const now = readSong(); if (now?.id !== s.id) return; if (now.art) s.art = now.art; else await new Promise(r => setTimeout(r, 250)); }
+  }
+  // Until the end of 2026 Spotify's gray icon for a cover that isn't loaded yet was taken for the cover (see isPlaceholder in NowPlaying.kt).
+  // What was found and kept in its colors is given up, once.
+  function isPlaceholder(d) { // 48 x 48 pixels
+    const ground = [], icon = []; let gray = true;
+    for (const [far, on] of [[0.08, ground], [0.25, icon], [0.54, ground], [0.835, icon], [1.2, ground]]) for (let n = 0; n < 8; n++) {
+      const turn = Math.PI * (far > 1 ? 0.25 + n % 4 * 0.5 : n * 0.25), at = v => Math.min(47, Math.max(0, Math.floor(24 + 24 * far * v))), k = (at(Math.sin(turn)) * 48 + at(Math.cos(turn))) * 4, rgb = [d[k], d[k + 1], d[k + 2]];
+      if (Math.max(...rgb) - Math.min(...rgb) > 14) gray = false; on.push((rgb[0] + rgb[1] + rgb[2]) / 3);
+    }
+    const span = l => Math.max(...l) - Math.min(...l), mean = l => l.reduce((a, b) => a + b) / l.length;
+    return gray && span(ground) < 40 && span(icon) < 40 && Math.abs(mean(icon) - mean(ground)) > 30;
+  }
+  let withoutIcons = null; // before anything saved is used
+  async function dropPlaceholders() {
+    if (ls.get("phone-covers") === "1") return;
+    const x = new OffscreenCanvas(48, 48).getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high";
+    for (const k of await store("readonly", s => s.getAllKeys()) || []) if (/^art:/.test(k)) {
+      const img = await rvLoadArtwork(await load(k)).catch(() => null); if (!img) continue;
+      x.drawImage(img, 0, 0, 48, 48); giveBack(img); const id = k.slice(4);
+      if (isPlaceholder(x.getImageData(0, 0, 48, 48).data)) { for (const o of [k, "pick10:" + id]) await drop(o); for (const o of ["dg16:", "ca16:"]) await dropKept(o + id); }
+    }
+    ls.set("phone-covers", "1");
+  }
+  let blanks = 0, lastLog = null;''')
+js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;', 'await (withoutIcons ||= dropPlaceholders().catch(() => {})); const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;')
+# The crates have made the picture of a design already when it is chosen, so it isn't made once more
+js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
+js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
+# The search stops at the black records once it has some in color. Whoever opens the crates can choose those too, so they are looked for then:
+# the same search, but it hands over the black pressings instead of checking the ones in color.
+js = swap(js, 'async function searchDiscogs(song, alive, art, onFirst) {', 'async function searchDiscogs(song, alive, art, onFirst, onlyBlack) {')
+js = swap(js, 'const special = all.filter(r => isColored(r) && official(r)', 'if (onlyBlack) return all.filter(r => !isColored(r) && official(r)).slice(0, 14);\n    const special = all.filter(r => isColored(r) && official(r)')
+js = swap(js, '// The other records of an album, once someone wants to see them', '''const noBlack = new Set(); // albums without any
+  let blackOf = ""; // the album whose black records are being looked for
+  async function findBlack() {
+    const s = song, id = s?.id, wants = () => !choices.some(o => o.own || o.black); // once found they are saved with the others
+    if (!id || blackOf || noBlack.has(id) || !wants() || !ls.get("token") || !maySearch()) return;
+    const here = () => song?.id === id && maySearch(); let found = 0, whole = true; blackOf = id;
+    try {
+      await searches.get(id)?.all.catch(() => {}); await new Promise(r => setTimeout(r, 300)); if (!here() || !wants()) return;
+      if (!choices.some(o => !o.made)) return void noBlack.add(id); // then the search has been through the black ones too
+      const log = newLog(), cover = log.cover = await coverColors(s).catch(() => []), hits = await searchDiscogs({ ...s, log }, here, cover, () => {}, true);
+      const has = r => choices.some(o => !o.made && !o.archive && o.from?.[0] === r.id), jobs = [];
+      const look = n => jobs[n] ||= has(hits[n]) ? [] : photosOf(hits[n].id, 50 + n, here, undefined, log).catch(() => { whole = false; return []; });
+      for (let n = 0; n < hits.length && here(); n++) { // the most popular first, and always two at a time
+        if (hits[n + 1]) look(n + 1);
+        const photos = await look(n), o = photos.filter(o => !o.wrong && o.px >= SMALL).sort(order)[0]; if (lost.has(hits[n].id)) whole = false;
+        // Many pressings look exactly the same: one of those is enough
+        if (!o || !here() || has(hits[n]) || choices.some(c => !c.made && !!c.dark === !!o.dark && sameSide(c, o))) continue;
+        o.black = true; found++; choices = [...choices, o]; text();
+      }
+      if (!here()) return;
+      if (found) { const real = choices.filter(o => !o.made); keep(id, { at: foundAt || Date.now(), list: real, pick: Math.max(0, real.indexOf(choices[pick])) }); }
+      else if (whole) noBlack.add(id);
+    } catch {} finally { blackOf = ""; text(); }
+  }
+  // The other records of an album, once someone wants to see them''')
+js = swap(js, 'getRecords: () => (fill(), {', 'findBlack, getRecords: () => (fill(), {')
+js = swap(js, 'name: (o.name || (o.dark ? "Black" : "Other pressing")) +', 'name: (o.dark && !/black/i.test(o.name || "") ? ["Black", o.name].filter(Boolean).join(", ") : o.name || "Other pressing") +')
+js = swap(js, 'searching: filling > 0 || (!!song && searches.has(song.id)) }),', 'searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)) }),')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])
 
 files = {'spinyl.js': js.encode()}

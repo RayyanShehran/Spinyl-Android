@@ -96,28 +96,29 @@ svg .f { fill: currentColor; stroke: none; }
 .world > :is(.bgs, .shade, .darker) { z-index: -99; }
 .deck { position: absolute; visibility: hidden; pointer-events: none; }
 /* Moved or faded as finished pictures, not painted anew in each frame */
-.rec > .dim, .before, .main, .soft, .pick, .options, .fonts, .crate, .kind { will-change: transform, opacity; }
+.rec > .dim, .before, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
 .page { position: absolute; inset: 0; visibility: hidden; }
 .page > * { position: absolute; }
 .page h2 { left: 20px; top: 46px; font-size: 16px; line-height: 26px; font-weight: 700; }
 .page > .close { right: 5px; top: 33px; padding: 13px; }
 .page button:active { opacity: .6; }
-.pick .field { left: 0; top: 126px; width: 360px; height: 344px; touch-action: none; }
+.pick .field { left: 0; top: 200px; width: 360px; height: 450px; touch-action: none; }
 .pick .field:active { opacity: 1; }
 .kinds { inset: 0; pointer-events: none; }
-.kind { position: absolute; inset: 0; }
-.kind > * { position: absolute; }
-.pick .big { bottom: 174px; }
-.pick .about { top: 616px; }
-.hint { left: 20px; top: 641px; font-size: 13px; line-height: 18px; font-weight: 500; opacity: .7; pointer-events: none; }
-.which { left: 20px; top: 82px; display: flex; gap: 14px; }
-.which button { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -.025em; padding: 0 0 6px; }
-.nothing { left: 40px; top: 250px; width: 280px; margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; text-align: center; text-wrap: balance; }
-.crates { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.crate { position: absolute; left: 0; top: 470px; width: 360px; height: 330px; background: linear-gradient(color-mix(in srgb, var(--light) 21%, var(--ink)), color-mix(in srgb, var(--light) 6%, var(--ink))); box-shadow: 0 -10px 26px rgb(0 0 0 / .3), inset 0 1.5px 0 color-mix(in srgb, var(--light) 34%, transparent); }
-.crate i { position: absolute; left: 150px; top: 14px; width: 60px; height: 15px; border-radius: 9px; background: rgb(0 0 0 / .4); box-shadow: inset 0 2px 4px rgb(0 0 0 / .5), 0 1px 0 color-mix(in srgb, var(--light) 25%, transparent); }
-.pick :is(.find, .mine) { left: 20px; top: 664px; width: 160px; height: 72px; display: flex; gap: 9px; align-items: center; font-size: 14px; font-weight: 700; }
-.pick .mine { left: 180px; justify-content: flex-end; }
+.kind { position: absolute; left: 20px; top: 114px; width: 320px; line-height: 1.16; font-weight: 800; letter-spacing: -.025em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.which { left: 20px; top: 73px; display: flex; gap: 14px; }
+.which button { font-size: 23px; line-height: 28px; font-weight: 800; letter-spacing: -.025em; padding: 3px 0 5px; }
+.nothing { left: 40px; top: 410px; width: 280px; margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; text-align: center; text-wrap: balance; }
+/* The dots are small, so each can be touched up to halfway to the next one */
+.tones { left: 14px; top: 162px; display: flex; }
+.tones button { width: 36px; height: 40px; }
+.tones button:active { opacity: 1; }
+.tones button::before { content: ""; display: block; width: 24px; height: 24px; margin: 0 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px color-mix(in srgb, var(--light) 40%, transparent); }
+.tones button[aria-pressed=true]::before { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4.5px var(--light); }
+.pick .credit { display: block; left: 20px; top: 166px; padding: 8px 0; color: inherit; }
+.pick :is(.find, .mine) { left: 9px; top: 664px; width: 90px; font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; white-space: nowrap; }
+.pick .mine { left: 261px; }
+.pick :is(.find, .mine) i { width: 46px; height: 46px; margin: 0 auto 7px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--light) 16%, var(--ink)); }
 .options .set { position: absolute; left: 20px; width: 335px; font-size: 14px; line-height: 17px; font-weight: 600; color: color-mix(in srgb, var(--light) 75%, transparent); }
 .set > div { display: flex; gap: 13px; margin: 3px 0 0; color: var(--light); font-size: 34px; line-height: 37px; font-weight: 800; letter-spacing: -.025em; white-space: nowrap; }
 .set button { padding: 2px 0 6px; opacity: .34; transition: opacity .35s; letter-spacing: inherit; }
