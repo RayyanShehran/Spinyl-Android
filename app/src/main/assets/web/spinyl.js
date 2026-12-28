@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "6ec1487";
+  const VERSION = "8f05da0";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1082,7 +1082,7 @@
   // As many pixels as the screen shows, so the photo is scaled once and stays sharp while turning
   function fit(width) { const n = Math.min(FULL, Math.max(200, Math.round(width * devicePixelRatio))); if (Math.abs(n - disc.width) > 2) { disc.width = disc.height = n; draw(); } }
   const text = () => ui?.refresh();
-  async function showChoice() { const c = choices[pick]; if (!c) return; const mine = job; c.url ||= await c.press(); const i = await rvLoadArtwork(c.url); if (!i) throw new Error("image"); if (late()) await ui.putAway(); if (mine === job && c === choices[pick]) { const id = song.id; createImageBitmap(i).then(picture => shelve(id, { c, picture }), () => {}); paint(i); onDisc = c; discOf = id; text(); } else giveBack(i); }
+  async function showChoice() { const c = choices[pick]; if (!c) return; const mine = job; c.url ||= await c.press(); const i = await rvLoadArtwork(c.url); if (!i) throw new Error("image"); if (late()) await ui.putAway(() => mine === job && c === choices[pick]); if (mine === job && c === choices[pick]) { const id = song.id; createImageBitmap(i).then(picture => shelve(id, { c, picture }), () => {}); paint(i); onDisc = c; discOf = id; text(); } else giveBack(i); }
   const shelf = new Map(); // album -> { c: the choice, picture, choices, foundAt, whole: there is nothing more to look for }
   function shelve(id, one) {
     const had = shelf.get(id); had?.picture.close(); shelf.delete(id); shelf.set(id, { ...had, ...one, whole: false });
@@ -1094,7 +1094,7 @@
     const picture = await createImageBitmap(o.picture).catch(() => null); if (!picture) return false;
     if (!alive()) return giveBack(picture), true;
     choices = o.choices; pick = Math.max(0, choices.indexOf(o.c)); foundAt = o.foundAt; note = "";
-    if (late()) await ui.putAway(); if (!alive()) return giveBack(picture), true;
+    if (late()) await ui.putAway(alive); if (!alive()) return giveBack(picture), true;
     shelf.delete(s.id); shelf.set(s.id, o); paint(picture); onDisc = o.c; discOf = s.id; text(); const n = await noted(keptAs(s.id)), whole = o.whole && !(n && stale(n, n.n)); if (whole) lookAhead(); return whole;
   }
   const nothing = () => ls.get("token") ? "No photo of this record found. You can add your own." : "No photo of this record found. Adding a Discogs token finds many more, or use your own photo.";
@@ -2055,6 +2055,7 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
+const PH_LESS = 0.94; // the size of the cover and its vinyl when the name under them takes more than one line
 const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
@@ -2319,7 +2320,7 @@ function createPhoneUI(engine) {
   let ready = 0; // while the lyrics or the main screen are drawn ahead, before they can be seen
   const lyricsAre = (on) => { lyricsOn = on; lyr.inert = !on; app.inert = on; };
   lyricsAre(false);
-  let type = { from: 0, to: 0, time: 0, waiting: 0 };
+  let type = { from: 0, to: 0, time: 0 }; // at: where everything was when another tap came on the way, and `seen` is how clearly its text was
   let song = null; // the one that plays
   let albumShown = ""; // the album whose cover is on screen
   let photoSeen = "";
@@ -2421,23 +2422,26 @@ function createPhoneUI(engine) {
   }
   function poseLock(at, high) {
     const p = at, e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
-    const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)];
+    const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)], mid = type.at?.up === up ? type.at : null;
+    if (a.song && mid?.song) a.song = mid.song;
+    const was = mid || { record: centered(a.record, up), pivot: a.pivot, cover: centered(a.cover || a.away, up), covered: +!!a.cover, angle: phArm(a.pivot, p) };
     return {
       a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
-      record: centered(phMix(a.record, b.record, e), up), pivot: phMix(a.pivot, b.pivot, e), cover: centered(phMix(a.cover || a.away, b.cover || b.away, e), up),
-      bare: up ? 0 : 1, covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e),
+      record: phMix(was.record, centered(b.record, up), e), pivot: phMix(was.pivot, b.pivot, e), cover: phMix(was.cover, centered(b.cover || b.away, up), e),
+      bare: up ? 0 : 1, covered: phMix(was.covered, +!!b.cover, e), angle: phMix(was.angle, phArm(b.pivot, p), e),
     };
   }
   function poseApp(at, high) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
-    const V = (box) => centered(box, true), [, y, s] = PH_APP.cover;
+    const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
+    const cover = fits(PH_APP.cover), [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
-    const record = phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(PH_APP.under), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), beside, r), p = phMix(at, -0.3, off);
+    const record = phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), beside, r), p = phMix(at, -0.3, off);
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
       // Beside the lyrics and over the list there is no room for the cover, so it goes out again
-      cover: phMix([-330 - 180, y - 390, s], V(PH_APP.cover), on * (1 - r)), covered: on * (1 - r),
+      cover: phMix([-330 - 180, y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
     };
   }
 
@@ -2510,7 +2514,7 @@ function createPhoneUI(engine) {
     drawPlace();
     const busy = Object.keys(moves).some(running) || lift.time > 0 || arriving || (q.h > 0 && player.isPlaying());
     if (!busy) settle(scale * box[2]);
-    if (type.time && !running("type")) { type = { ...type, from: type.to, time: 0 }; jump("type", 0); if (type.waiting) { type.waiting--; next(); } }
+    if (type.time && !running("type")) { type = { from: type.to, to: type.to, time: 0 }; jump("type", 0); }
     if (busy) draw();
   }
   // At rest the record gets exactly as many pixels as it has on the screen
@@ -2667,16 +2671,17 @@ function createPhoneUI(engine) {
     line.style.width = `${bar}px`;
     line.style.left = up ? `${(360 - bar) / 2}px` : 0;
   }
+  const typeShare = () => (type.time ? Math.max(0, Math.min(1, (clock - moves.type.start) / type.time)) : 1);
   function drawLock({ a, b, e }) {
-    const [f, t] = [type.from, type.to], k = type.time ? Math.max(0, Math.min(1, (clock - moves.type.start) / type.time)) : 1;
-    const out = f === t ? 0 : 1 - PH_EASE(k / 0.3), come = f === t ? 1 : PH_EASE((k - 0.68) / 0.32); // never on top of the vinyl on its way
+    const [f, t] = [type.from, type.to], k = typeShare(), seen = type.seen ?? 1;
+    const out = f === t ? 0 : seen * (1 - PH_EASE(k / 0.3)), come = f === t ? 1 : type.kept ? phMix(type.kept, 1, e) : PH_EASE((k - 0.68) / 0.32); // never on top of the vinyl on its way
     // Upright the clock stays where it is. Sideways it goes and comes back at its next place.
     if (f === t || up) putClock(phMix(a.clock, b.clock, e), 1); else k < 0.5 ? putClock(a.clock, out) : putClock(b.clock, come);
     const drift = (at, m) => { const v = [...at]; v[up ? 0 : 1] += m; return v; };
     songs.forEach((el, i) => {
       const [here, there] = [i === t && b.song, i === f && a.song];
-      if (here && a.song && f !== t) putSong(el, phMix(a.song, b.song, e), 1);
-      else if (here) putSong(el, drift(b.song, -14 * (1 - e) * +(f !== t)), come);
+      if (here && a.song && f !== t) putSong(el, phMix(a.song, b.song, e), phMix(seen, 1, e));
+      else if (here) putSong(el, drift(b.song, -14 * (1 - e) * +(f !== t && !type.kept)), come);
       else if (there && !b.song) putSong(el, drift(a.song, 14 * e), out);
       else show(el, 0);
     });
@@ -2687,14 +2692,22 @@ function createPhoneUI(engine) {
     credit.style.opacity = f === t ? "" : 0;
   }
   function next() {
-    if (type.time) { type.waiting = Math.min(2, type.waiting + 1); return; }
     to((type.to + 1) % 3);
   }
   function to(i) {
-    if (i === type.to || type.time) return;
+    if (i === type.to) return;
+    let from = type.to, at = null, seen = 1, kept = 0;
+    if (type.time) { // another tap on the way: from right here straight to the last one
+      const q = poseLock(...armNow()), k = typeShare(), late = k >= 0.5, was = type.seen ?? 1;
+      const both = q.a.song && q.b.song;
+      if (!late && type.from !== i) from = type.from;
+      else if (!late && !both) kept = was * (1 - PH_EASE(k / 0.3)); // back again before its text was gone
+      seen = both ? phMix(was, 1, q.e) : from === type.to ? PH_EASE((k - 0.68) / 0.32) : was * (1 - PH_EASE(k / 0.3));
+      at = { up, record: q.record, pivot: q.pivot, cover: q.cover, covered: q.covered, angle: q.angle, song: both ? phMix(q.a.song, q.b.song, q.e) : null };
+    }
     jump("type", 0);
-    go("type", 1, 900);
-    type = { ...type, from: type.to, to: i, time: 900 };
+    go("type", 1, at ? 700 : 900, at ? (u) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3 : undefined); // it doesn't stop in between
+    type = { from, to: i, time: at ? 700 : 900, at, seen, kept };
     settings.set("phone-type", String(i));
     tellScreen();
   }
@@ -2704,6 +2717,7 @@ function createPhoneUI(engine) {
   /* ---- the song's place ---- */
   let drag = null; // { share } while the line or the arm is dragged, see also the arm
   let placeWas = 0, placeFrom = 0; // after a skip the line goes over to its new place,
+  let timeTurn = null; // in its first half the time is still the last song's
   let stays = null; // but together with the name: until then it stays here
   const follows = () => { stays = null; placeFrom = placeWas; jump("place", 0); go("place", 1, 900); };
   function drawPlace() {
@@ -2711,7 +2725,7 @@ function createPhoneUI(engine) {
     const at = drag ? drag.share : stays ?? phMix(placeFrom, share(), value("place")), total = player.getDuration();
     placeWas = at;
     for (const bar of all(".bar i")) bar.style.width = `${(at * 100).toFixed(2)}%`;
-    if (stays !== null && !drag) return;
+    if ((stays !== null || (timeTurn?.playState === "running" && timeTurn.currentTime < 300)) && !drag) return;
     const text = drag?.skip ? { next: "Next song", back: "Previous song" }[drag.skip] : `${phTime((drag ? drag.share : share()) * total)} / ${phTime(total)}`, time = $(".time");
     if (time.textContent !== text) (time.textContent = text), $(".line").setAttribute("aria-valuetext", text.replace("/", "of"));
   }
@@ -2847,15 +2861,16 @@ function createPhoneUI(engine) {
     if (el.dataset.text === text) return;
     const had = el.dataset.text;
     el.dataset.text = text;
-    const now = document.createElement("span");
+    const now = document.createElement("span"), old = el.lastElementChild, clear = old?.getAnimations().length ? +getComputedStyle(old).opacity : 1;
+    // Skipped again before the last one was there: this one comes in its place, with the same movement
+    if (had && clear < 0.5) return old.replaceChildren(), old.removeAttribute("style"), write(old), true;
     write(now);
-    for (const old of [...el.children].slice(0, -1)) old.remove();
-    const old = el.lastElementChild;
+    for (const o of [...el.children].slice(0, -1)) o.remove();
     el.append(now);
     if (!old || !had || document.hidden) return void old?.remove();
     old.className = "gone";
     const by = window.Phone.wentBack() ? -40 : 40;
-    old.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0, transform: `translateX(${-by}px)` }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
+    old.animate([{ opacity: clear }, { opacity: 0, offset: 0.5 }, { opacity: 0, transform: `translateX(${-by}px)` }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
     now.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
   }
 
@@ -2865,14 +2880,21 @@ function createPhoneUI(engine) {
     span.classList.toggle("cut", !lines);
     if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
   };
-  const sayBig = (text) => say($(".big"), text, (span) => writeBig(span, text));
+  const sayBig = (text) => {
+    const inPlace = say($(".big"), text, (span) => writeBig(span, text));
+    // On top of a name with more than one line the cover, its vinyl and the arm are a little smaller
+    go("name", ($(".big").lastElementChild?.offsetHeight || 0) > 70 ? 1 : 0, moves.slide.time ? 700 : 0);
+    return inPlace;
+  };
   // The size of a name can only be told once its font is there
   Promise.all(["800 100px Figtree", "800 100px Inter"].map((f) => document.fonts.load(f))).then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
 
   /* ---- a new song: the last record goes with its cover once the next one is ready, or after a moment ---- */
   let way = 1; // -1 back to the song before
   let leaving = 0, leftBare = false, lastAngle = 0, lastTurns = false, lastSince = 0;
-  const PATIENCE_COVER = 900, PATIENCE_SAVED = 2500; // for a vinyl that only has to be loaded
+  const PATIENCE_COVER = 300, PATIENCE_SAVED = 900; // for a vinyl that only has to be loaded
+  const PATIENCE_PICTURE = 2500; // for the picture of the cover
+  let coverBy = 0;
   const uriOf = () => player.data.item?.uri || "";
   function songChanged() {
     const item = player.data.item;
@@ -2893,8 +2915,9 @@ function createPhoneUI(engine) {
       prepare(song.art);
       if (!leaving) {
         const album = song.album, since = performance.now(), go = () => slide(false);
-        leaving = setTimeout(go, PATIENCE_COVER);
-        engine.isSaved(album).then((saved) => {
+        coverBy = since + PATIENCE_PICTURE;
+        leaving = setTimeout(go, sliding() ? 0 : PATIENCE_COVER);
+        if (!sliding()) engine.isSaved(album).then((saved) => {
           if (saved && leaving && song?.album === album && albumShown !== album) clearTimeout(leaving), (leaving = setTimeout(go, PATIENCE_SAVED - (performance.now() - since)));
         }, () => {});
       }
@@ -2908,9 +2931,17 @@ function createPhoneUI(engine) {
   function sayNames() {
     const item = player.data.item, m = item?.metadata;
     if (!m) return;
-    if (stays !== null) follows();
+    const inPlace = sayBig(m.title);
+    if (stays !== null) {
+      follows();
+      // The time changes when the last name is gone and the next one comes, see say()
+      const time = $(".time"), turn = time.getAnimations()[0], clear = turn ? +getComputedStyle(time).opacity : 1;
+      if (!turn || !inPlace) {
+        turn?.cancel();
+        timeTurn = time.animate([{ opacity: clear }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 700, easing: "ease-in-out" });
+      }
+    }
     for (const el of all(".title")) say(el, m.title);
-    sayBig(m.title);
     for (const el of all(".album:not(.artist), .song .artist")) say(el, `${item.artists} • ${m.album_title}`);
     say($(".name .artist", lock), item.artists);
   }
@@ -2930,12 +2961,29 @@ function createPhoneUI(engine) {
     for (const old of [...prepared.keys()].slice(0, -4)) prepared.delete(old);
     return p;
   }
+  const blends = new WeakMap(); // canvas -> the frame in which one picture turns into another
   const paintOn = (canvas, picture) => {
+    cancelAnimationFrame(blends.get(canvas));
     const [w, h] = picture ? [picture.naturalWidth || picture.width, picture.naturalHeight || picture.height] : [1, 1];
     canvas.width = w; canvas.height = h;
     if (picture) canvas.getContext("2d").drawImage(picture, 0, 0);
   };
-  async function setCover(url) {
+  function blendOn(canvas, picture) {
+    if (!picture || document.hidden || !(+canvas.style.opacity > 0.01)) return paintOn(canvas, picture);
+    const was = document.createElement("canvas"), pen = canvas.getContext("2d"), since = performance.now();
+    paintOn(was, canvas);
+    paintOn(canvas, picture);
+    (function mix() {
+      const k = (performance.now() - since) / 220;
+      pen.globalAlpha = 1;
+      pen.drawImage(picture, 0, 0);
+      if (k >= 1) return;
+      pen.globalAlpha = 1 - k;
+      pen.drawImage(was, 0, 0, canvas.width, canvas.height);
+      blends.set(canvas, requestAnimationFrame(mix));
+    })();
+  }
+  async function setCover(url, soft) {
     nowCover.dataset.src = url || "";
     const p = prepare(url);
     if (p && !p.picture) {
@@ -2943,7 +2991,7 @@ function createPhoneUI(engine) {
       await p.all;
       if (nowCover.dataset.src !== url) return;
     }
-    for (const c of [nowCover, lone]) paintOn(c, p?.picture), (c.dataset.has = p?.picture ? "1" : "");
+    for (const c of [nowCover, lone]) (soft ? blendOn : paintOn)(c, p?.picture), (c.dataset.has = p?.picture ? "1" : "");
   }
   const sliding = () => !document.hidden && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
   // ready: the next record is known, and is put in place right after this
@@ -2951,7 +2999,10 @@ function createPhoneUI(engine) {
     clearTimeout(leaving);
     leaving = 0;
     if (!song) return;
-    if (sliding()) return void (leaving = setTimeout(() => slide(false), 100)); // skipped twice: one after the other
+    // The next cover isn't there yet, and an empty one is worse than the last one for a little longer
+    const next = prepared.get(song.art);
+    if (!ready && (song.art ? next && !next.picture : true) && performance.now() < coverBy) return void (leaving = setTimeout(() => slide(false), 100));
+    if (sliding() && value("slide") < 0.985) return instead(ready);
     leftBare = moves.vinyl.to === 0;
     if (carried || lastCanvas.dataset.photo !== engine.element.dataset.photo) copyLast(carried ? before : engine.element);
     if (lastCover.dataset.src !== nowCover.dataset.src) paintOn(lastCover, nowCover);
@@ -2968,6 +3019,18 @@ function createPhoneUI(engine) {
     go("slide", 1, 980, (u) => PH_EASE((u - 0.08) / 0.92));
     swing();
     if (!ready) refresh(); // the engine may have had news while the last record was still there
+  }
+
+  // Skipped again while a cover comes in: the same movement goes on, with the newest one in its place
+  let swapped = false; // its record takes the place of another one that is seen
+  function instead(ready) {
+    albumShown = song.album;
+    setCover(song.art, value("slide") > 0.2);
+    setGround();
+    sayNames();
+    swapped = ready && moves.vinyl.to === 1;
+    go("vinyl", ready ? 1 : 0, ready ? 700 : 120);
+    if (!ready) refresh();
   }
 
   /* ---- the background: the colors of the cover, or of the record too if the cover has only one ---- */
@@ -3054,8 +3117,9 @@ function createPhoneUI(engine) {
       photoSeen = engine.element.dataset.photo;
       // Another vinyl of the same album fades in over the last one. That one was copied when it was painted.
       if (carried) setTimeout(putDown, 60);
-      else if (here && moves.vinyl.to === 1 && !running("slide") && before.width > 1) jump("photo", 0), go("photo", 1, 400);
+      else if (here && moves.vinyl.to === 1 && (swapped || !running("slide")) && before.width > 1) jump("photo", 0), go("photo", 1, 400);
       else jump("photo", 1);
+      swapped = false;
       clearTimeout(copying);
       copying = setTimeout(copy, running("photo") ? 450 : 50);
     }
@@ -3345,7 +3409,7 @@ function createPhoneUI(engine) {
   /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
   async function loadNear() {
     if (loading) return;
-    const c = moves.crate.to, near = (c, steps) => steps.map((n) => frontOf(c, n));
+    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
     for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
       k.disc.width = 0;
       const small = k.small?.of === k.made ? k.small.disc : null;
@@ -3363,7 +3427,7 @@ function createPhoneUI(engine) {
         if (!k.disc) k.since = performance.now();
         Object.assign(k, quick ? { disc, rough: true, small: { of: look, disc } } : { url, disc, old: false, rough: false });
         draw();
-        if (wanted === k && sheet === "list" && frontOf(moves.crate.to) === k) useKind(k);
+        if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
     } catch { k.failed = true; }
     loading = false;
@@ -3611,7 +3675,7 @@ function createPhoneUI(engine) {
     /* turns: the lock screen becomes the app, in the same window */
     setMode(now, fresh, turns) {
       const seen = turns && mode === "lock" && now === "app" && up && !document.hidden && !!song;
-      if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0, waiting: 0 }; jump("type", 0); touch = null; }
+      if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0 }; jump("type", 0); touch = null; }
       if (now !== mode) {
         closeAll();
         for (const name of ["list", "options", "fonts", "key", "lyrics"]) jump(name, 0);
@@ -3639,9 +3703,10 @@ function createPhoneUI(engine) {
   });
   // The screen comes on: whatever would still move is where it was going, and the arm is where the song is
   function arrive() {
+    coverBy = 0;
     if (leaving) slide(false);
     for (const m of Object.values(moves)) m.time = 0;
-    if (type.time) type = { ...type, from: type.to, time: 0, waiting: 0 };
+    if (type.time) type = { from: type.to, to: type.to, time: 0 };
     lift.time = 0;
     lift.at = armTo();
   }
@@ -3677,12 +3742,13 @@ function createPhoneUI(engine) {
     isShown: () => true, // also with the screen off, so the record is there when it turns on
     refresh,
     // The last album's record is still on: the next one is loaded and goes on right after this
-    async putAway() {
+    async putAway(wanted) {
       if (!song || albumShown === song.album) return;
-      const p = prepare(song.art); // the background too, but it isn't waited for much longer
+      const { album } = song, p = prepare(song.art); // the background too, but it isn't waited for much longer
       if (p) await Promise.race([p.all, new Promise((r) => setTimeout(r, 600))]);
-      while (sliding()) await new Promise((r) => setTimeout(r, 50));
-      if (song && albumShown !== song.album) slide(true);
+      while (p && !p.picture && prepared.get(song?.art) === p && performance.now() < coverBy) await new Promise((r) => setTimeout(r, 50));
+      // Skipped again meanwhile: the record isn't put on, so the one that is on is still another album's
+      if (song?.album === album && albumShown !== album && wanted()) slide(true);
     },
     // Where the needle is on the screen, at a share of the song, or a point further up the arm
     getNeedle(p, along = 1) {

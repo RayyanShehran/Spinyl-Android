@@ -76,9 +76,11 @@ js = swap(js, 'if (mine === job && c === choices[pick]) { paint(i); onDisc = c; 
     const picture = await createImageBitmap(o.picture).catch(() => null); if (!picture) return false;
     if (!alive()) return giveBack(picture), true;
     choices = o.choices; pick = Math.max(0, choices.indexOf(o.c)); foundAt = o.foundAt; note = "";
-    if (late()) await ui.putAway(); if (!alive()) return giveBack(picture), true;
+    if (late()) await ui.putAway(alive); if (!alive()) return giveBack(picture), true;
     shelf.delete(s.id); shelf.set(s.id, o); paint(picture); onDisc = o.c; discOf = s.id; text(); const n = await noted(keptAs(s.id)), whole = o.whole && !(n && stale(n, n.n)); if (whole) lookAhead(); return whole;
   }''')
+# The last album's cover only goes for a record that is really put on right after: not after another skip, or when a better one was found
+js = swap(js, 'await ui.putAway(); if (mine === job && c === choices[pick])', 'await ui.putAway(() => mine === job && c === choices[pick]); if (mine === job && c === choices[pick])')
 js = swap(js, 'if (s.id !== song?.id || !force) countPlay(s);', '''const left = song && shelf.get(song.id); if (left?.c === choices[pick] && left) Object.assign(left, { choices, foundAt, whole: !searches.has(song.id) && !away });
     if (force) { shelf.get(s.id)?.picture.close(); shelf.delete(s.id); }
     if (s.id !== song?.id || !force) countPlay(s);''')
