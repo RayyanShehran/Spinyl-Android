@@ -4,10 +4,6 @@
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-latin-ext.woff2); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-greek.woff2); unicode-range: U+0370-03FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: Noto; font-weight: 600; src: url(fonts/noto-latin.woff2); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
-@font-face { font-family: Noto; font-weight: 600; src: url(fonts/noto-latin-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF; }
-@font-face { font-family: Noto; font-weight: 600; src: url(fonts/noto-greek.woff2); unicode-range: U+0370-03FF; }
-@font-face { font-family: Noto; font-weight: 600; src: url(fonts/noto-cyrillic.woff2); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1; }
 @font-face { font-family: Gravitas; src: url(fonts/gravitas-latin.woff2); }
 /* The colors of the album, see phColors. They go over to the next album's like the background does. */
 @property --light { syntax: "<color>"; inherits: true; initial-value: #fff; }
@@ -181,7 +177,6 @@ svg .f { fill: currentColor; stroke: none; }
 .mid { text-align: center; }
 .face.mid { transform-origin: 50% 0; }
 .day { font-size: 14px; line-height: 17px; color: rgb(255 255 255 / .75); }
-.day.ink { font-size: 15px; line-height: 18px; font-weight: 600; }
 .lock .song { text-align: center; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }
@@ -194,19 +189,6 @@ svg .f { fill: currentColor; stroke: none; }
 .side .song .bar { position: relative; top: 0; margin-top: 17px; }
 .lock .name { text-align: center; }
 .name .title { margin: 0 24px; font-size: 16px; font-weight: 600; letter-spacing: 0; }
-.player { height: 56px; border-radius: 28px; overflow: hidden; }
-.player .wave { position: absolute; left: 0; top: 0; stroke: none; }
-.player img { position: absolute; left: 12px; top: 12px; width: 32px; height: 32px; border-radius: 50%; }
-.both { position: absolute; left: 48px; top: 3px; width: 150px; height: 14px; overflow: hidden; font: 600 10.6px/14px Noto, Inter; mask-image: linear-gradient(90deg, transparent, #000 5%, #000 90%, transparent); }
-.both > span { display: block; position: relative; white-space: nowrap; padding-left: 3px; }
-.both > span > span { display: block; }
-.player button { position: absolute; top: 15px; width: 44px; height: 38px; display: flex; align-items: center; justify-content: center; }
-.player button:nth-of-type(1) { left: 56px; }
-.player button:nth-of-type(2) { left: 100px; }
-.player button:nth-of-type(3) { left: 145px; }
-.lock .out { text-align: center; pointer-events: none; }
-.out svg { margin: 0 auto; }
-.out span { display: block; margin-top: 1px; font-size: 13px; line-height: 16px; font-weight: 600; }
 .lock .credit { left: auto; top: auto; right: 6px; bottom: 6px; padding: 10px; font-size: 10px; transition: opacity .3s; }
 .lock .credit.narrow { width: 68px; box-sizing: content-box; line-height: 13px; text-align: right; white-space: normal; }
 

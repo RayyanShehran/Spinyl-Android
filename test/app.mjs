@@ -126,26 +126,28 @@ async function controls() {
 async function lock(viewport, name) {
   const o = await open(viewport);
   await o.play("a");
-  await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); });
+  await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.wait(3500);
   const types = [];
-  for (let i = 0; i < 4; i++) { types.push((await mode(o)).type.to); await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); }
-  ok(`${name}: taps go 1, 2, 3, 4 and around`, types.join() === "0,1,2,3" && (await mode(o)).type.to === 0, types.join());
-  for (const z of [0, 2]) for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) { types.push((await mode(o)).type.to); await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); }
+  ok(`${name}: taps go 1, 2, 3 and around`, types.join() === "0,1,2" && (await mode(o)).type.to === 0, types.join());
+  for (const z of [0, 2]) for (let i = 0; i < 3; i++) {
     await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);
     await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".face" ? text : e).getBoundingClientRect() }; });
-      const words = on(".face").concat(on(".lock .song, .lock .player, .lock .name")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const words = on(".face").concat(on(".lock .song, .lock .name")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
       const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
       words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - 8 && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
     ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
-  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2, viewport.height * 0.4, { steps: 6 }); await o.page.mouse.up();
-  ok(`${name}: a swipe up goes home`, !!(await last(o, "home")) );
+  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2, viewport.height * 0.4, { steps: 6 }); await o.page.mouse.up(); await o.wait(400);
+  ok(`${name}: a swipe up shows the phone's own lock screen`, !!(await last(o, "away")) );
+  await o.ui(() => Phone.setMode("app", false)); await o.wait(300);
+  ok(`${name}: the app is there after it`, await o.ui(() => getComputedStyle(document.querySelector("#ph")).opacity === "1" && !document.querySelector("#ph").style.translate));
   ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === 0);
   await finish(o, name);
 }

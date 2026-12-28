@@ -5,7 +5,7 @@ const say = (name, wrong) => { if (wrong.length) bad++; console.log(wrong.length
 // How far each part goes in a frame, against the fastest it may go in a movement of 0.7 s across the whole screen
 const watch = (ms, sliding) => new Promise((done) => {
   // Two of a kind can take turns, as when the last song's vinyl takes over from the one that plays, if nobody can see it
-  const parts = Object.entries({ vinyl: ".rec", cover: ".cover", clock: ".face", song: ".lock .song", player: ".player", name: ".name", bar: ".line .bar i" })
+  const parts = Object.entries({ vinyl: ".rec", cover: ".cover", clock: ".face", song: ".lock .song", name: ".name", bar: ".line .bar i" })
     .flatMap(([kind, s]) => [...document.querySelectorAll(s)].map((el, i) => ({ kind, name: `${kind} ${i + 1}`, el })));
   const wrong = [], start = performance.now();
   let before = start, drawn = start, frames = 0, was;
@@ -46,10 +46,10 @@ const during = async (o, name, act, ms = 1300, sliding = false) => {
 async function lock(viewport, name) {
   const o = await open(viewport), tap = () => o.page.mouse.click(viewport.width * 0.5, viewport.height * 0.12);
   await o.play("a");
-  await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); });
+  await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
   await o.wait(1500);
-  for (const i of [1, 2, 3, 4]) await during(o, `${name}: type ${i} to ${(i % 4) + 1}`, tap);
+  for (const i of [1, 2, 3]) await during(o, `${name}: type ${i} to ${(i % 3) + 1}`, tap);
   await during(o, `${name}: three quick taps`, async () => { await tap(); await o.wait(150); await tap(); await o.wait(150); await tap(); }, 3600);
   await during(o, `${name}: Back`, () => o.ui(() => Phone.back()));
   await during(o, `${name}: next song, same album`, () => o.play("a2", { position: 0 }));
@@ -152,7 +152,7 @@ async function away() {
   check("another album meanwhile", was, seen, (now) => (now - was.at) / 1000, true);
 
   was = await pictures();
-  await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); screen_(false); Phone.setMode("lock", true); slept += 20000; });
+  await o.ui(() => { Phone.setPhone({ lock: true }); screen_(false); Phone.setMode("lock", true); slept += 20000; });
   await o.wait(400);
   seen = await o.ui(() => turnOn());
   check("from the app to the lock screen", was, seen, (now) => (now - was.at) / 1000, true);

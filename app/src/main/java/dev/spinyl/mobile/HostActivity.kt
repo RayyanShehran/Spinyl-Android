@@ -48,8 +48,6 @@ abstract class HostActivity : ComponentActivity() {
     open fun setScreen(want: JSONObject) {
         val bars = window.insetsController ?: return
         if (want.getBoolean("bars")) bars.show(WindowInsets.Type.statusBars()) else bars.hide(WindowInsets.Type.statusBars())
-        val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        bars.setSystemBarsAppearance(if (want.getBoolean("dark")) dark else 0, dark)
         if (want.getBoolean("awake")) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 }

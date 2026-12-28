@@ -1,7 +1,5 @@
 package dev.spinyl.mobile
 
-import android.app.WallpaperColors
-import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -51,13 +49,10 @@ object Phone {
     fun describe(context: Context): JSONObject {
         val access = hasAccess(context)
         if (access && !NowPlaying.isRunning) NotificationListenerService.requestRebind(self(context))
-        val wallpaper = WallpaperManager.getInstance(context)
-        val colors = wallpaper.getWallpaperColors(WallpaperManager.FLAG_LOCK) ?: wallpaper.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
         return JSONObject()
             .put("listener", access)
             .put("overlay", Settings.canDrawOverlays(context))
             .put("lock", lock(context))
-            .put("dark", colors != null && colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0)
             .put("wifi", wifi)
             .put("h24", DateFormat.is24HourFormat(context))
     }

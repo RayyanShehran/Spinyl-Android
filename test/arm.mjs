@@ -26,7 +26,9 @@ async function arm(name, set, viewport) {
 }
 async function steps(o, name, set) {
   await o.play("a", { position: 20000 });
-  await o.wait(5000);
+  // Pressing a made-up vinyl can take a busy computer long, so this waits for the one from Discogs
+  await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1);
+  await o.wait(1500);
   await set(o);
   await o.wait(1700);
   const near = (a, b, by = 0.03) => Math.abs(a - b) < by, now = () => o.ui(() => Spicetify.Player.getProgress() / Spicetify.Player.getDuration());
@@ -59,15 +61,15 @@ async function steps(o, name, set) {
   await o.play("a", { position: 100000 }); await o.wait(1200);
   await drag(o, -0.75); await o.wait(500);
   ok(`${name}: pushed away the one before`, !!(await last(o, "back")));
-  ok(`${name}: a drag changes nothing else`, (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover && !(await last(o, "home")));
+  ok(`${name}: a drag changes nothing else`, (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover && !(await last(o, "away")));
   await o.play("a", { position: 100000 }); await o.wait(1300);
   const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);
   ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
 }
-const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.page.mouse.click(180, 20), await o.wait(1200); };
+const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.page.mouse.click(180, 20), await o.wait(1200); };
 const arms = [
   ["arm, vinyl", () => {}], ["arm, cover", (o) => o.page.click(".vinyl", { position: { x: 20, y: 200 } })], ["arm, lyrics", (o) => o.page.click(".controls .words")],
-  ...[0, 1, 2, 3].map((i) => [`arm, lock screen ${i + 1}`, locked(i)]), ...[0, 1, 2, 3].map((i) => [`arm, sideways ${i + 1}`, locked(i), { width: 780, height: 360 }]),
+  ...[0, 1, 2].map((i) => [`arm, lock screen ${i + 1}`, locked(i)]), ...[0, 1, 2].map((i) => [`arm, sideways ${i + 1}`, locked(i), { width: 780, height: 360 }]),
 ];
 
 const some = arms.filter(([name]) => name.includes(process.argv[2] || ""));

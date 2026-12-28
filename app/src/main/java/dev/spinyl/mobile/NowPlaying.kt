@@ -43,7 +43,10 @@ class NowPlaying : NotificationListenerService() {
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { follow(it) }
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) screenOff()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOff()
+                Intent.ACTION_USER_PRESENT -> LockActivity.swiped = false
+            }
         }
     }
 
@@ -54,7 +57,7 @@ class NowPlaying : NotificationListenerService() {
         manager.removeOnActiveSessionsChangedListener(sessions)
         manager.addOnActiveSessionsChangedListener(sessions, self, main)
         follow(manager.getActiveSessions(self))
-        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }, RECEIVER_NOT_EXPORTED)
         Page.tellPhone()
     }
 
@@ -146,7 +149,8 @@ class NowPlaying : NotificationListenerService() {
     private fun screenOff() {
         val longPaused = pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 10 * 60_000
         if (LockActivity.open != null && (longPaused || controller == null)) return LockActivity.open!!.finishAndRemoveTask()
-        if ((!playing && LockActivity.open == null) || !Phone.lock(this) || !Settings.canDrawOverlays(this)) return
+        val again = LockActivity.swiped && !longPaused && controller != null // it was there a moment ago, so also while paused
+        if ((!playing && !again && LockActivity.open == null) || !Phone.lock(this) || !Settings.canDrawOverlays(this)) return
         startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
     }
 

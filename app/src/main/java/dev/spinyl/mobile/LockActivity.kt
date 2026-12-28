@@ -20,6 +20,7 @@ class LockActivity : HostActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         open = this
+        swiped = false
         registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
     }
     override fun onNewIntent(intent: Intent) {
@@ -54,7 +55,11 @@ class LockActivity : HostActivity() {
         Page.call("stayed")
     }
 
-    fun goHome() = unlock { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    /** The phone's own lock screen is behind this one. After the screen was off, this one is there again. */
+    fun goAway() {
+        swiped = true
+        finishAndRemoveTask()
+    }
     override fun leave(then: (HostActivity) -> Unit) = unlock { then(this) }
     override fun goBack() {} // it stays, like any lock screen
 
@@ -62,5 +67,6 @@ class LockActivity : HostActivity() {
         @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy
         var open: LockActivity? = null
             private set
+        var swiped = false // away, and the phone wasn't unlocked since
     }
 }

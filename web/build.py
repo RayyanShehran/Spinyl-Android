@@ -35,6 +35,9 @@ js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from 
 js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
 # A made-up vinyl fills in sooner than on the desktop, also while a real one in better colors is still looked for.
 js = swap(js, 'const MEANWHILE = 5000;', 'const MEANWHILE = 2000;')
+js = swap(js, 'setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);', '''setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);
+      // Making one takes a worker a while, so that starts before it is wanted
+      setTimeout(async () => { if (found || !alive() || await load("design:" + s.id)) return; const o = (await designsFor(s).catch(() => null))?.[0]; if (o && !o.url && !found && alive()) { const made = o.press(); o.press = () => made; made.catch(() => {}); } }, MEANWHILE - 1000);''')
 js = swap(js, 'if (off) { await Promise.race(', 'if (off) { foundAt = Date.now(); await showMade(s, alive, first); if (!alive()) return; await Promise.race(')
 js = swap(js, 'if (first) { choices = first; pick = 0; foundAt = Date.now(); off ? await showMade(s, alive, first) : showChoice(); if (!alive()) return; q.tell(); }', 'if (first) { if (!off) { choices = first; pick = 0; foundAt = Date.now(); showChoice(); } q.tell(); }')
 # Android hands over the covers itself, and that doesn't have to work in a worker. There it could fail only after a long wait.

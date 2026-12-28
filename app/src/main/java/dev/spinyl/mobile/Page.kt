@@ -117,7 +117,7 @@ object Page {
                 tellSong()
             }
             "screen" -> here?.setScreen(message.getJSONObject("value"))
-            "home" -> (here as? LockActivity)?.goHome()
+            "away" -> (here as? LockActivity)?.goAway()
             "open" -> here?.leave { Phone.link(it, message.getString("value")) }
             "spotify" -> here?.leave { Phone.spotify(it) }
             "listener" -> here?.let { Phone.turnOnAccess(it) }

@@ -27,35 +27,32 @@ function phShare([px, py], angle) {
   return (RV_GEO.grooveOuter - r) / (RV_GEO.grooveOuter - RV_GEO.grooveInner);
 }
 
-/* Where everything is on lock screen type i (0 to 3) with a clock of size z. Everything makes room for the clock.
- * clock: [face, left, top, width, size, how much it has the wallpaper's ink] */
+/* Where everything is on lock screen type i (0 to 2) with a clock of size z. Everything makes room for the clock.
+ * clock: [face, left, top, width, size] */
 function phLock(up, i, z) {
   const middle = (height) => (360 - height) / 2;
   const L = { pivot: PH_PIVOT, away: up ? [-330, 130, 280] : [-320, 40, 280] };
   if (up) {
     if (i === 0) {
       const under = 80 + 77.8 * z, room = 580 - under, s = Math.min(330, room - 114.2);
-      Object.assign(L, { record: [(356 - s) / 2, under + 0.6 * (room - s), s], clock: ["a", 0, 60, 360, 72 * z, 0], song: [580, 180] });
+      Object.assign(L, { record: [(356 - s) / 2, under + 0.6 * (room - s), s], clock: ["a", 0, 60, 360, 72 * z], song: [580, 180] });
     } else if (i === 1) {
       const under = 56 + 58.3 * z, s = (595 - under - 15.7) / 1.66;
-      Object.assign(L, { record: [(360 - s) / 2, under + 15.7 + 0.66 * s, s], pivot: [98, 84], cover: [(360 - s) / 2, under + 15.7, s], clock: ["a", 0, 36, 360, 54 * z, 0], song: [634, s] });
+      Object.assign(L, { record: [(360 - s) / 2, under + 15.7 + 0.66 * s, s], pivot: [98, 84], cover: [(360 - s) / 2, under + 15.7, s], clock: ["a", 0, 36, 360, 54 * z], song: [634, s] });
     } else if (i === 2) {
       const d = 176 * (z - 1);
-      Object.assign(L, { record: [-164 + 0.6 * d, 336 + d, 490 - 0.6 * d], clock: ["g", 0, 64, 360, z, 0], name: [0, 254 + d] });
-    } else {
-      const under = 88 + 176 * z, s = Math.min(246 + 100 * (1 - z), 690 - under - 94), y = under + 16;
-      Object.assign(L, { record: [(360 - s) / 2 - 1, y, s], clock: ["g", 0, 58, 360, z, 1], player: [74, y + s + 21.7], out: [0, 706, 360] });
+      Object.assign(L, { record: [-164 + 0.6 * d, 336 + d, 490 - 0.6 * d], clock: ["g", 0, 64, 360, z], name: [0, 254 + d] });
     }
   } else if (i === 0) {
     const x = 54 + 150 * z, s = Math.min(324, 520 - x);
-    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s), s], clock: ["a", 26, 176 - 40 * z, 190, 60 * z, 0], song: [546, 144, 20, 200] });
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s), s], clock: ["a", 26, 176 - 40 * z, 190, 60 * z], song: [546, 144, 20, 200] });
   } else if (i === 1) {
     const x = Math.min(560, 752 - 145 * z), s = (x - 95.2) / 1.66, y = middle(62.6 * z + 20 + 28 + 105) - 13;
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: ["a", x, y, 786 - x, 58 * z, 0], song: [x, y + 62.6 * z + 48, 19, 176] });
-  } else if (i === 2) {
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: ["a", x, y, 786 - x, 58 * z], song: [x, y + 62.6 * z + 48, 19, 176] });
+  } else {
     const y = middle(176 * z + 34) - 3;
-    Object.assign(L, { record: [-96, 18, 436], clock: ["g", 410, y, 330, z, 0], name: [410, y + 176 * z + 14] });
-  } else Object.assign(L, { record: [272, 50, 252], clock: ["g", 30, middle(176 * z + 30) - 7, 210, z, 1], player: [542, 150], out: [250, 314, 296] });
+    Object.assign(L, { record: [-96, 18, 436], clock: ["g", 410, y, 330, z], name: [410, y + 176 * z + 14] });
+  }
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
@@ -212,12 +209,9 @@ function createPhoneUI(engine) {
       <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
     </div>
     <div class="stage lock">
-      ${[0, 1, 2, 3].map((i) => `<div class="face ${i < 2 ? "a" : "g"}"></div><div class="day ${i === 3 ? "ink" : ""}"></div>`).join("")}
+      ${[0, 1, 2].map((i) => `<div class="face ${i < 2 ? "a" : "g"}"></div><div class=day></div>`).join("")}
       ${[0, 1].map(() => "<div class=song><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>").join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
-      <div class=player><svg class=wave width=212 height=56 viewBox="0 0 212 56"></svg><img alt=""><div class=both><span></span></div>
-        <button data-do=back aria-label="Previous song">${phIcon("prev", 17)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 17)}</button></div>
-      <div class=out>${phIcon("up", 18)}<span>Swipe up for home</span></div>
       <a class=credit>Data provided by Discogs</a>
     </div>
     <div class=toast role=status></div>`;
@@ -281,7 +275,7 @@ function createPhoneUI(engine) {
 
   /* ---- what is shown ---- */
   let mode = "app"; // or "lock"
-  let has = { listener: true, overlay: true, lock: false, dark: true, h24: true }; // what Android says
+  let has = { listener: true, overlay: true, lock: false, h24: true }; // what Android says
   let sheet = null;
   let lyricsOn = false;
   let type = { from: 0, to: 0, time: 0, waiting: 0 };
@@ -347,7 +341,7 @@ function createPhoneUI(engine) {
       return {
         a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
         record: centered(phMix(a.record, b.record, e), up), pivot: phMix(a.pivot, b.pivot, e), cover: centered(phMix(a.cover || a.away, b.cover || b.away, e), up),
-        bare: up ? 0 : 1, covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e), ground: 1 - phMix(+(type.from === 3), +(type.to === 3), e),
+        bare: up ? 0 : 1, covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e),
       };
     }
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
@@ -355,7 +349,7 @@ function createPhoneUI(engine) {
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
     const record = phMix(phMix(phMix(phMix(V(PH_APP.alone), V([x, y + 0.66 * s, s]), c), V(pickBox(inUse(), h)), h), V(PH_APP.settings), set), beside, r), p = phMix(at, -0.3, off);
     return {
-      p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), ground: 1, r, h, set, off,
+      p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
       // Beside the lyrics and over the list there is no room for the cover, so it goes out again
       cover: phMix([-330 - 180, y - 390, s], V(PH_APP.cover), on * (1 - r)), covered: on * (1 - r),
@@ -416,9 +410,7 @@ function createPhoneUI(engine) {
     drawArm(box, q.pivot, q.angle, q.high);
     drawn = { box, pivot: q.pivot, angle: q.angle, scale, turn: q.turn };
     show(arm, song ? value("armed") * (1 - (q.off || 0)) : 0);
-    show(world.children[0], q.ground);
-    show(world.children[1], q.ground);
-    show(world.children[2], q.ground * (mode === "app" ? value("darker") : 0));
+    show(world.children[2], mode === "app" ? value("darker") : 0);
     mode === "lock" ? drawLock(q) : drawApp(q);
     drawPlace();
     const busy = Object.keys(moves).some(running) || lift.time > 0 || (q.h > 0 && player.isPlaying());
@@ -473,20 +465,18 @@ function createPhoneUI(engine) {
   }
 
   /* ---- the lock screen's text ---- */
-  const faces = all(".face", lock), days = all(".day", lock), songs = all(".song", lock), [nameEl, playerEl, outEl] = [".name", ".player", ".out"].map((s) => $(s, lock));
-  const INK = [76, 76, 66];
+  const faces = all(".face", lock), days = all(".day", lock), songs = all(".song", lock), nameEl = $(".name", lock);
   const put = (el, x, y, width, op, size = 1) => {
     show(el, op);
     if (op <= 0.004) return;
     el.style.width = `${width}px`;
     el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${size.toFixed(4)})`;
   };
-  function putClock(i, [face, x, y, width, size, ink], op, dayOp) {
+  function putClock(i, [face, x, y, width, size], op, dayOp) {
     const middle = up || i > 1;
     for (const el of [faces[i], days[i]]) el.classList.toggle("mid", middle);
     put(faces[i], x, y, width, op, face === "a" ? size / 72 : size);
     put(days[i], x, face === "a" ? y + size * 1.08 + 3 : y + 176 * size + 10, width, op * dayOp);
-    if (face === "g") faces[i].style.color = days[i].style.color = has.dark ? `rgb(${phMix([255, 255, 255], INK, ink).map(Math.round).join()})` : "#fff";
   }
   function putSong(el, at, op) {
     if (op <= 0.004) return show(el, 0);
@@ -521,20 +511,13 @@ function createPhoneUI(engine) {
     });
     const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
     name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
-    const calm = b.player ? [b, come, 10 * (1 - e) * +(f !== t)] : a.player ? [a, out, 10 * e] : null;
-    if (calm) {
-      put(playerEl, calm[0].player[0], calm[0].player[1] + calm[2], 212, calm[1]);
-      put(outEl, calm[0].out[0], calm[0].out[1] + calm[2], calm[0].out[2], calm[1]);
-      outEl.style.color = has.dark ? `rgb(${INK.join()})` : "#fff";
-    } else show(playerEl, 0), show(outEl, 0);
     const credit = $(".credit", lock);
     credit.classList.toggle("narrow", up && t === 2); // beside the big vinyl there is only room for two short lines
-    credit.style.color = t === 3 && has.dark ? `rgb(${INK.join()})` : "#fff";
     credit.style.opacity = f === t ? "" : 0;
   }
   function next() {
     if (type.time) { type.waiting = Math.min(2, type.waiting + 1); return; }
-    to((type.to + 1) % 4);
+    to((type.to + 1) % 3);
   }
   function to(i) {
     if (i === type.to || type.time) return;
@@ -544,7 +527,7 @@ function createPhoneUI(engine) {
     tellScreen();
   }
   // Samsung draws the notification icons in its own status bar, so that one shows on type 4
-  const tellScreen = () => phone.send("screen", { bars: mode === "lock" ? type.to === 3 : !lyricsOn, dark: mode === "lock" && has.dark, awake: lyricsOn && mode === "app", turned: lyricsOn && mode === "app", wallpaper: mode === "lock" });
+  const tellScreen = () => phone.send("screen", { bars: mode === "app" && !lyricsOn, awake: lyricsOn && mode === "app", turned: lyricsOn && mode === "app" });
 
   /* ---- the song's place ---- */
   let drag = null; // { share } while the line or the arm is dragged, see also the arm
@@ -709,7 +692,6 @@ function createPhoneUI(engine) {
     for (const el of all(".album:not(.artist)")) say(el, m.album_title);
     for (const el of all(".song .artist", lock)) say(el, `${item.artists} • ${m.album_title}`);
     say($(".name .artist", lock), item.artists);
-    say($(".both span", playerEl), `${m.title} • ${item.artists}`);
     if (first) { albumShown = song.album; setCover(song.art); setGround(); }
     else if (song.album !== albumShown) {
       loadCover(song.art);
@@ -722,11 +704,10 @@ function createPhoneUI(engine) {
   }
   const loadCover = (url) => { if (url) { const i = new Image(); i.src = url; return i.decode().catch(() => {}); } };
   function setCover(url) {
-    for (const img of [nowCover, lone, $("img", playerEl)]) {
+    for (const img of [nowCover, lone]) {
       if (url) img.src = url; else img.removeAttribute("src");
       img.dataset.src = url || "";
     }
-    $("img", playerEl).style.visibility = url ? "" : "hidden";
   }
   const sliding = () => !document.hidden && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
   // ready: the next record is known, and is put in place right after this
@@ -758,7 +739,6 @@ function createPhoneUI(engine) {
     if (mine !== ground || !song) return;
     const record = moves.vinyl.to === 1 && !engine.getState().late && engine.getState().onDisc !== "none" ? engine.element : null;
     const made = cover && rvPaintBackground(cover, record);
-    if (cover) paintPlayer(cover);
     if (!made) return;
     paintApp(cover, made.canvas);
     borrows = made.usesRecord && !record;
@@ -779,34 +759,6 @@ function createPhoneUI(engine) {
     go("darker", shade, 900);
   }
   let borrows = false; // the background still waits for the record's colors
-  /* The small player's colors, and its wave */
-  let waves = ["#5b7cff", "#a3b6ff", "#dfe6ff"];
-  function paintPlayer(cover) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 48;
-    const x = c.getContext("2d", { willReadFrequently: true });
-    x.drawImage(cover, 0, 0, 48, 48);
-    const color = rvMainColors(x.getImageData(0, 0, 48, 48).data)[0], hue = color ? Math.round(color.hue) : 230, s = color ? 1 : 0;
-    playerEl.style.background = `linear-gradient(hsl(${hue} ${20 * s}% 25%),hsl(${hue} ${23 * s}% 9%))`;
-    waves = [`hsl(${hue} ${90 * s}% 66%)`, `hsl(${hue} ${95 * s}% 81%)`, `hsl(${hue} ${95 * s}% 94%)`];
-  }
-  const wave = $(".wave", playerEl);
-  const hump = (x0, x1, high, start, speed, op, color, t) => {
-    let d = `M${x0} 56`;
-    for (let i = 0; i <= 40; i++) {
-      const u = i / 40, edge = Math.sin(Math.PI * u) ** 1.6, y = edge * high * (0.62 + 0.38 * Math.sin(u * 9 + start + t * speed));
-      d += `L${(x0 + (x1 - x0) * u).toFixed(1)} ${(56 - Math.max(0.3 * edge, y)).toFixed(2)}`;
-    }
-    return `<path d="${d}L${x1} 56Z" fill="${color}" opacity=${op} />`;
-  };
-  let waved = 0, waving = 0;
-  setInterval(() => {
-    if (mode !== "lock" || type.to !== 3 || document.hidden || (waved && !player.isPlaying())) return;
-    waved = 1;
-    const t = (waving += 1 / 20) * 1.35;
-    wave.innerHTML = hump(56, 178, 8, 0, 1.1, 0.75, waves[0], t) + hump(58, 126, 8, 2.2, -0.8, 0.8, waves[1], t) + hump(84, 176, 8, 4, 0.9, 0.75, waves[1], t) + hump(46, 172, 4, 1, -1.2, 0.85, waves[2], t);
-  }, 50);
-
   /* ---- the engine has news: another photo, another note ---- */
   function refresh() {
     const state = engine.getState(), here = state.onDisc !== "none" && !state.late;
@@ -1154,9 +1106,14 @@ function createPhoneUI(engine) {
   for (const b of all(".open")) b.addEventListener("click", () => phone.send("spotify"));
   for (const a of all(".credit")) a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); phone.send("open", a.dataset.url); });
 
-  /* ---- the lock screen under the finger: a tap for the next type, up for the home screen ---- */
+  /* ---- the lock screen under the finger: a tap for the next type, up for the phone's own lock screen ---- */
   let touch = null;
-  const pull = (y, time) => { lock.style.transition = world.style.transition = time ? `translate ${time}ms ease-out, opacity ${time}ms` : ""; lock.style.translate = `0 ${-y}px`; lock.style.opacity = 1 - Math.min(0.7, y / 260); };
+  // The whole page goes with the finger, and what is behind it shows
+  const pull = (y, time) => {
+    root.style.transition = time ? `translate ${time}ms ease-out, opacity ${time}ms` : "";
+    root.style.translate = y ? `0 ${-y}px` : "";
+    root.style.opacity = y ? Math.max(0, 1 - y / (0.4 * innerHeight)).toFixed(3) : "";
+  };
   root.addEventListener("pointerdown", (e) => { if (mode === "lock" && !e.target.closest("button, a")) touch = { x: e.clientX, y: e.clientY, at: performance.now() }; });
   root.addEventListener("pointermove", (e) => { if (touch && touch.y - e.clientY > 12) pull((touch.y - e.clientY) * 0.5); });
   root.addEventListener("pointerup", (e) => {
@@ -1164,7 +1121,7 @@ function createPhoneUI(engine) {
     const [dx, dy, time] = [e.clientX - touch.x, e.clientY - touch.y, performance.now() - touch.at];
     touch = null;
     if (Math.hypot(dx, dy) < 12 && time < 600) return next();
-    if (dy < -70 && -dy > Math.abs(dx)) return pull(160, 220), phone.send("home");
+    if (dy < -70 && -dy > Math.abs(dx)) return pull(0.4 * innerHeight, 200), void setTimeout(() => phone.send("away"), 200);
     pull(0, 220);
   });
   root.addEventListener("pointercancel", () => { if (touch) touch = null, pull(0, 220); });
@@ -1202,6 +1159,7 @@ function createPhoneUI(engine) {
     setMode(now, fresh) {
       if (now === "lock" && (fresh || mode !== "lock")) (type = { from: 0, to: 0, time: 0, waiting: 0 }), jump("type", 0), pull(0);
       if (now !== mode) {
+        pull(0);
         closeAll();
         for (const name of ["list", "options", "key", "lyrics"]) jump(name, 0);
         carried = null;
