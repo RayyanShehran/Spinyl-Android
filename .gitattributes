@@ -3,6 +3,7 @@
 *.webp binary
 *.woff2 binary
 *.jpg binary
+*.mp4 binary
 *.jar binary
 app/src/main/assets/web/** linguist-generated
 engine/*.js linguist-vendored
