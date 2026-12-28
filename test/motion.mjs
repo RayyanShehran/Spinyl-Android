@@ -88,6 +88,77 @@ async function app() {
   await o.browser.close();
   if (o.errors.length) say("app: errors", o.errors);
 }
-const parts = { upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), app };
+// The screen goes off and on again. It has to look as if everything had gone on, from the first frame.
+async function away() {
+  const o = await open();
+  await o.play("a", { position: 20000 });
+  await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
+  await o.wait(1500);
+  await o.ui(() => {
+    let off = false;
+    const real = Date.now.bind(Date), frames = requestAnimationFrame.bind(window), held = [];
+    window.slept = 0;
+    Date.now = () => real() + slept; // as after a deep sleep, which only the time of day knows of
+    Object.defineProperty(document, "hidden", { get: () => off });
+    window.requestAnimationFrame = (f) => (off ? held.push(f) : frames(f)); // no frames while it is off
+    window.screen_ = (on) => { off = !on; document.dispatchEvent(new Event("visibilitychange")); if (on) held.splice(0).forEach((f) => frames(f)); };
+    window.angle = () => { const m = new DOMMatrix(getComputedStyle(document.querySelector(".rv-disc")).transform); return (Math.atan2(m.b, m.a) * 180) / Math.PI; };
+    window.needle = () => __realVinyl.ui.getPose().angle;
+    // How far the needle is from where it has to be in the song, in pixels
+    window.astray = (at, song) => { const [is, to] = [__realVinyl.ui.getNeedle(), __realVinyl.ui.getNeedle(at / song)]; return Math.hypot(is.x - to.x, is.y - to.y); };
+    // Once the first frame is drawn, and then every frame of a second
+    window.turnOn = () => new Promise((done) => {
+      const seen = [];
+      screen_(true);
+      const look = () => setTimeout(() => { seen.push([Date.now(), angle(), needle(), document.querySelector(".rec.now").getBoundingClientRect().x, astray(Spicetify.Player.isPlaying() ? Spicetify.Player.getProgress() : -1, Spicetify.Player.getDuration()), Spicetify.Player.getProgress()]); seen.length < 40 ? frames(look) : done(seen); });
+      frames(look);
+    });
+  });
+  const turned = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
+  const pictures = () => o.ui(() => ({ still: angle(), at: Date.now() }));
+  // played: seconds of music while the screen was off
+  const check = (name, was, seen, played, moves, at) => {
+    const wrong = [], [first] = seen;
+    const miss = turned(was.still + 80 * played(first[0]), first[1]);
+    if (Math.abs(miss) > 12) wrong.push(`${Math.round(miss)} degrees off in the first frame`);
+    if (moves && first[4] > 1) wrong.push(`the needle is ${first[4].toFixed(1)} px off in the first frame`);
+    if (at !== undefined && Math.abs(first[5] - at(first[0])) > 100) wrong.push(`the song is ${Math.round(first[5] - at(first[0]))} ms off`);
+    seen.slice(1).forEach((f, i) => { const [w, t] = [seen[i], (f[0] - seen[i][0]) / 1000], miss = turned(w[1] + (moves ? 80 * t : 0), f[1]); if (Math.abs(miss) > 6 + 80 * 0.04) wrong.push(`jumps ${Math.round(miss)} degrees in frame ${i + 1}`); if (Math.abs(f[2] - w[2]) > 0.3) wrong.push(`the arm goes ${(f[2] - w[2]).toFixed(2)} in frame ${i + 1}`); if (Math.abs(f[3] - w[3]) > 1) wrong.push(`the vinyl slides in frame ${i + 1}`); });
+    say(`away: ${name}`, wrong);
+  };
+  let was = await pictures();
+  const place = await o.ui(() => { screen_(false); return [Date.now(), Spicetify.Player.getProgress()]; });
+  await o.wait(700);
+  await o.ui(() => { slept += 61234; });
+  let seen = await o.ui(() => turnOn());
+  check("a minute with music", was, seen, (now) => (now - was.at) / 1000, true, (now) => place[1] + now - place[0]);
+
+  was = await pictures();
+  await o.ui(() => { screen_(false); slept += 10000; });
+  const stop = await o.ui(() => { Phone.setState({ title: "Harbour Lights", artist: "The Demo Band, Guest", album: "Red Album", id: "spotify:track:a1", art: "https://appassets.androidplatform.net/cover/1.jpg", duration: 200000, playing: false, position: 95000, speed: 1 }); return Date.now(); });
+  await o.wait(300);
+  await o.ui(() => { slept += 300000; });
+  seen = await o.ui(() => turnOn());
+  check("paused after ten seconds", was, seen, () => (stop - was.at) / 1000, false);
+
+  await o.play("a", { position: 95000 });
+  await o.wait(2500);
+  was = await pictures();
+  await o.ui(() => { screen_(false); slept += 5000; });
+  await o.play("b", { position: 1000 });
+  await o.wait(2500);
+  await o.ui(() => { slept += 40000; });
+  seen = await o.ui(() => turnOn());
+  check("another album meanwhile", was, seen, (now) => (now - was.at) / 1000, true);
+
+  was = await pictures();
+  await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); screen_(false); Phone.setMode("lock", true); slept += 20000; });
+  await o.wait(400);
+  seen = await o.ui(() => turnOn());
+  check("from the app to the lock screen", was, seen, (now) => (now - was.at) / 1000, true);
+  await o.browser.close();
+  if (o.errors.length) say("away: errors", o.errors);
+}
+const parts = { away, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), app };
 await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map((name) => parts[name]())); // node test/motion.mjs app: only that
 process.exitCode = bad ? 1 : 0;

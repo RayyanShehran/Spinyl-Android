@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "e0c1942";
+  const VERSION = "c18b7d3";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1238,9 +1238,19 @@
   function watchGlide() { crackle(S.Player.isPlaying() && choices.length > 0); if (gliding()) pause = setTimeout(watchGlide, 300); else wake(); }
   function wake() { if (!pause) return; stopGlide(); clearTimeout(pause); pause = 0; last = performance.now(); requestAnimationFrame(frame); }
   S.Player.addEventListener("onplaypause", wake); document.addEventListener("visibilitychange", wake);
+  const goneSince = () => ({ at: Date.now(), on: S.Player.isPlaying(), spun: 0 }); // not performance.now(): that stands still while the phone sleeps
+  let gone = document.hidden ? goneSince() : null;
+  const tally = () => { const { at, on, spun } = gone; gone = goneSince(); gone.spun = spun + (on ? Math.max(0, gone.at - at) : 0); };
+  S.Player.addEventListener("onplaypause", () => { if (gone) tally(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { gone ||= goneSince(); return; }
+    if (!gone) return;
+    tally(); stopGlide(); ang = (ang + owed + SPIN * gone.spun / 1000) % 360; vel = gone.on ? SPIN : 0; owed = 0; flick = false; gone = null;
+    disc.style.transform = `rotate(${ang}deg)`;
+  });
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (ui.isShown() && !inHand) {
+    if (ui.isShown() && !inHand && !document.hidden) {
       const on = playsOn(), to = on ? SPIN : 0; vel += (to - vel) * (1 - Math.exp(-dt / (flick ? 0.8 : on ? 0.35 : 0.6)));
       if (Math.abs(vel - to) < 15) flick = false; if (!on && Math.abs(vel) < 0.4) vel = 0;
       const step = owed * (1 - Math.exp(-dt / 0.12)); owed -= step;
@@ -3077,6 +3087,14 @@ function createPhoneUI(engine) {
     /* The phone lies on its other side: the lyrics turn with it */
     tilt(flipped) { if (lyricsOn) go("way", flipped ? -1 : 1, 700); },
   });
+  // The screen comes on: whatever would still move is where it was going, and the arm is where the song is
+  function arrive() {
+    if (leaving) slide(false);
+    for (const m of Object.values(moves)) m.time = 0;
+    if (type.time) type = { ...type, from: type.to, time: 0, waiting: 0 };
+    lift.time = 0;
+    lift.at = armTo();
+  }
   function resized() {
     up = innerHeight >= innerWidth;
     draw();
@@ -3085,6 +3103,7 @@ function createPhoneUI(engine) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     drawClock();
+    arrive();
     const state = engine.getState();
     // Without a connection meanwhile, for example with the screen off
     if (song && state.onDisc === "none" && !state.searching) engine.onSwitch(true);

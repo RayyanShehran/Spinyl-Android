@@ -1172,6 +1172,14 @@ function createPhoneUI(engine) {
     /* The phone lies on its other side: the lyrics turn with it */
     tilt(flipped) { if (lyricsOn) go("way", flipped ? -1 : 1, 700); },
   });
+  // The screen comes on: whatever would still move is where it was going, and the arm is where the song is
+  function arrive() {
+    if (leaving) slide(false);
+    for (const m of Object.values(moves)) m.time = 0;
+    if (type.time) type = { ...type, from: type.to, time: 0, waiting: 0 };
+    lift.time = 0;
+    lift.at = armTo();
+  }
   function resized() {
     up = innerHeight >= innerWidth;
     draw();
@@ -1180,6 +1188,7 @@ function createPhoneUI(engine) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     drawClock();
+    arrive();
     const state = engine.getState();
     // Without a connection meanwhile, for example with the screen off
     if (song && state.onDisc === "none" && !state.searching) engine.onSwitch(true);

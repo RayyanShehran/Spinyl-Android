@@ -33,6 +33,19 @@ js = swap(js, 'if (!o || !navigator.onLine || o.loading) return;', 'if (!o || !n
 js = swap(js, 'if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }', 'if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;')
 js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of')
 js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
+# With the screen off nothing turns. When it comes on again, the record is where it would be if it had: the time that music played in between counts.
+js = swap(js, 'document.addEventListener("visibilitychange", wake);', '''document.addEventListener("visibilitychange", wake);
+  const goneSince = () => ({ at: Date.now(), on: S.Player.isPlaying(), spun: 0 }); // not performance.now(): that stands still while the phone sleeps
+  let gone = document.hidden ? goneSince() : null;
+  const tally = () => { const { at, on, spun } = gone; gone = goneSince(); gone.spun = spun + (on ? Math.max(0, gone.at - at) : 0); };
+  S.Player.addEventListener("onplaypause", () => { if (gone) tally(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { gone ||= goneSince(); return; }
+    if (!gone) return;
+    tally(); stopGlide(); ang = (ang + owed + SPIN * gone.spun / 1000) % 360; vel = gone.on ? SPIN : 0; owed = 0; flick = false; gone = null;
+    disc.style.transform = `rotate(${ang}deg)`;
+  });''')
+js = swap(js, 'if (ui.isShown() && !inHand) {', 'if (ui.isShown() && !inHand && !document.hidden) {')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])
 
 files = {'spinyl.js': js.encode()}

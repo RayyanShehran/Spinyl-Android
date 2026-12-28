@@ -14,12 +14,13 @@
   const WHOLE = /^(tyler, the creator|earth, wind (&|and) fire|crosby, stills(,|\s)|emerson, lake|blood, sweat|peter, paul|me, myself)/i;
   const firstArtist = (names) => WHOLE.test(names) ? names.match(/^(tyler, the creator|earth, wind (?:&|and) fire)/i)?.[0] || names : names.split(", ")[0];
 
-  let now = { playing: false, position: 0, at: performance.now(), duration: 0, speed: 1 };
+  // The time of day, as performance.now() stands still while the phone sleeps with its screen off
+  let now = { playing: false, position: 0, at: Date.now(), duration: 0, speed: 1 };
   let item = null;
-  const progress = () => Math.max(0, Math.min(now.duration || Infinity, now.position + (now.playing ? (performance.now() - now.at) * now.speed : 0)));
+  const progress = () => Math.max(0, Math.min(now.duration || Infinity, now.position + (now.playing ? (Date.now() - now.at) * now.speed : 0)));
   const move = (position, playing = now.playing) => {
     const changed = playing !== now.playing;
-    now = { ...now, position, playing, at: performance.now() };
+    now = { ...now, position, playing, at: Date.now() };
     tell("onprogress");
     if (changed) tell("onplaypause");
   };
@@ -59,7 +60,7 @@
     } else asked = null;
     const paused = !!state.playing !== now.playing;
     item = next;
-    now = { playing: !!state.playing, position: state.position || 0, at: performance.now(), duration: state.duration || 0, speed: state.speed || 1 };
+    now = { playing: !!state.playing, position: state.position || 0, at: Date.now(), duration: state.duration || 0, speed: state.speed || 1 };
     if (other || redrawn) tell("songchange");
     if (paused || other) tell("onplaypause");
     tell("onprogress");
