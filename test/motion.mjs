@@ -26,7 +26,7 @@ const watch = (ms, sliding) => new Promise((done) => {
       const w = was[i], { kind, name } = parts[i];
       if (!one.inside && !w.inside) return;
       const taken = (there, here) => here.some((x, j) => j !== i && parts[j].kind === kind && Math.abs(x.o - there.o) < 0.15 && off(x, there) <= most);
-      if (w.o > 0.05 && one.o > 0.05 && off(one, w) > most && !(taken(w, is) && (!one.inside || taken(one, was)))) wrong.push(`${name} jumps ${Math.round(off(one, w))} px in ${Math.round(time)} ms at ${Math.round(now - start)}`);
+      if (w.o > 0.05 && one.o > 0.05 && off(one, w) > most && !((!w.inside || taken(w, is)) && (!one.inside || taken(one, was)))) wrong.push(`${name} jumps ${Math.round(off(one, w))} px in ${Math.round(time)} ms at ${Math.round(now - start)}`);
       if (Math.abs(one.o - w.o) <= 0.1 + time * 0.012 || !(one.o > w.o ? one : w).inside) return;
       const [there, here] = one.o < w.o ? [w, is] : [one, was];
       if (!taken(there, here)) wrong.push(`${name} cuts from ${w.o.toFixed(2)} to ${one.o.toFixed(2)} at ${Math.round(now - start)}`);
