@@ -28,6 +28,7 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 
 - **Record:** tap it to go through three views: a big record at the edge of the screen, the whole record in the center, and the record with its album cover. While a new album's record isn't ready, its cover shows alone in the middle.
 - **Tonearm:** tap it to pause or play. Drag it across the record to move through the song, in over the label for the next song, or outward for the previous one.
+- **Previous and next:** skip as fast as you like. Several quick skips make one movement, straight to the last song. Quick taps on the record do the same with its views.
 - **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
 - **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there.
 - **Settings** (top right): the lock screen, its clock, the lyrics layout, the tonearm's color, and whether new records may load on mobile data.
@@ -36,8 +37,8 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 
 It opens when the screen turns off while music plays.
 
-- **Tap** to go through the three looks: the record, the record with its cover, and a very large record. It stays on the one you left.
-- **Tonearm:** works as in the app, so you can pause and skip from here.
+- **Tap** to go through the three looks: the record, the record with its cover, and a very large record. Quick taps go straight to the last one, and it stays on the one you left.
+- **Tonearm:** works as in the app, so you can pause and skip from here. Quick skips make one movement here too.
 - **Small record at the top right:** opens the app, after your fingerprint or PIN.
 - **Swipe up or go back** for the phone's own lock screen. Turn the screen off and on to return to Spinyl's.
 - **Notifications:** pull down from the top, as in any app.
