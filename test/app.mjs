@@ -522,6 +522,12 @@ async function skipping() {
     ok(`${view}: three quick skips are one movement to the last one`, m[0] <= 1 && m[1] === `Song${n - 1}` && m[2] === 1 && m[3] < 200, JSON.stringify(m));
     await tap(); await o.wait(1100);
   }
+  for (const gap of [150, 300, 500]) {
+    const views = ["", "middle", "1"], view = () => o.ui(() => localStorage.getItem("real-vinyl:phone-cover") || ""), start = await view(), box = () => o.ui(() => { const b = document.querySelector(".rec.now").getBoundingClientRect(); return [b.left, b.top, b.width]; });
+    await tap(); await o.wait(gap); await tap(); await o.wait(800);
+    const then = await box(); await o.wait(400);
+    ok(`app: two taps ${gap} ms apart go straight to the last view, as fast as on the lock screen`, (await view()) === views[(views.indexOf(start) + 2) % 3] && String(then) === String(await box()), `${start} ${await view()} ${then} ${await box()}`);
+  }
   await tap(); await o.wait(1000); await tap(); await o.wait(1000);
   slow = 900; await clear();
   await o.play("a", { album: "Fresh one", title: "Fresh", id: "spotify:track:fresh", art: "https://appassets.androidplatform.net/cover/1.jpg?new" }); await o.wait(3000);

@@ -5,6 +5,7 @@
  * Lengths are those of a screen of 360 x 780, scaled to the real one. Places are [left, top, width].
  */
 const PH_EASE = (u) => ((u = Math.max(0, Math.min(1, u))), u * u * u * (u * (u * 6 - 15) + 10));
+const PH_ONWARD = (u) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3; // for what moves already: it doesn't stop in between
 const phMix = (a, b, k) => (typeof a === "number" ? a + (b - a) * k : a.map((v, i) => v + (b[i] - v) * k));
 const PH_REST = -0.22; // where the arm waits beside the record, as a share of the song
 const PH_PIVOT = [94, 7];
@@ -307,6 +308,7 @@ function createPhoneUI(engine) {
 
   /* ---- movements ---- */
   const moves = {}; // name -> { from, to, start, time }
+  const ON_THE_WAY = 700; // ms from another tap on the way to the last view, in the app and on the lock screen
   const NEXT = Infinity; // as a start: with the next frame, so a slow one before it takes nothing away from the movement
   const value = (name) => {
     const m = moves[name];
@@ -719,8 +721,8 @@ function createPhoneUI(engine) {
       at = { up, record: q.record, pivot: q.pivot, cover: q.cover, covered: q.covered, angle: q.angle, song: both ? phMix(q.a.song, q.b.song, q.e) : null };
     }
     jump("type", 0);
-    go("type", 1, at ? 700 : 900, at ? (u) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3 : undefined); // it doesn't stop in between
-    type = { from, to: i, time: at ? 700 : 900, at, seen, kept };
+    go("type", 1, at ? ON_THE_WAY : 900, at ? PH_ONWARD : undefined);
+    type = { from, to: i, time: at ? ON_THE_WAY : 900, at, seen, kept };
     settings.set("phone-type", String(i));
     tellScreen();
   }
@@ -1308,8 +1310,13 @@ function createPhoneUI(engine) {
   /* Each tap goes to the next: the big vinyl at the edge, the whole one in the middle, and the one with its cover */
   function setView(view, time) {
     settings.set("phone-cover", view);
-    go("cover", view === "1" ? 1 : 0, time);
-    if (view !== "1") go("middle", view === "middle" ? 1 : 0, time);
+    const to = { cover: view === "1" ? 1 : 0, middle: view === "1" ? moves.middle.to : view === "middle" ? 1 : 0 };
+    if (time && (running("cover") || running("middle"))) { // another tap on the way, as on the lock screen
+      clock = performance.now();
+      for (const name in to) moves[name] = { from: value(name), to: to[name], start: NEXT, time: ON_THE_WAY, ease: PH_ONWARD };
+      return draw();
+    }
+    for (const name in to) go(name, to[name], time);
   }
   jump("cover", settings.get("phone-cover") === "1" ? 1 : 0);
   jump("middle", settings.get("phone-cover") === "middle" ? 1 : 0);
