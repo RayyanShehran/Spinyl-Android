@@ -100,6 +100,7 @@ svg .f { fill: currentColor; stroke: none; }
 .around path { fill: none; stroke: transparent; stroke-width: 36px; stroke-linecap: butt; pointer-events: stroke; }
 .around.away path { pointer-events: none; }
 .around text { fill: currentColor; font-size: 11px; font-weight: 500; letter-spacing: .4px; text-anchor: middle; }
+.around.small text { font-size: 9.5px; letter-spacing: .2px; }
 /* ---- choosing a vinyl, the settings and the token ---- */
 .others { width: 0; height: 0; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
@@ -142,7 +143,9 @@ svg .f { fill: currentColor; stroke: none; }
 .options .set:nth-of-type(2) { top: 184px; }
 .options .set:nth-of-type(3) { top: 268px; }
 .options .set:nth-of-type(4) { top: 352px; }
-.set .change { opacity: 1; }
+.set .change { display: flex; align-items: center; gap: 8px; height: 45px; opacity: 1; }
+.change svg:first-child { fill: currentColor; stroke: none; overflow: visible; }
+.change svg + svg { opacity: .6; }
 /* The first lock screen, with a frame around its clock */
 .clock .frame { left: 0; top: 0; display: block; border: 2px dashed rgb(255 255 255 / .6); border-radius: 22px; color: #fff; }
 .clock .frame > * { position: absolute; left: -2px; top: -2px; transform-origin: 0 0; }

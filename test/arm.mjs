@@ -98,6 +98,7 @@ async function link() {
       }
       const cover = document.querySelector(".cover.now"), c = cover.getBoundingClientRect();
       if (+cover.style.opacity > 0.1 && points.some((p) => p.x > c.left && p.x < c.right && p.y > c.top && p.y < c.bottom)) return "under the cover";
+      if (+cover.style.opacity > 0.1) { const off = Math.min(...points.map((p) => Math.hypot(Math.max(c.left - p.x, 0, p.x - c.right), Math.max(c.top - p.y, 0, p.y - c.bottom)))); if (off < 9) return `${off.toFixed(1)} from the cover`; }
       if (points.some((p) => p.x < 4 || p.x > innerWidth - 4)) return "off the screen";
       let gap = Infinity, where = 0;
       for (let p = -0.6; p < 1.2; p += 0.02) for (let along = 0; along <= 1.06; along += 0.02) {
