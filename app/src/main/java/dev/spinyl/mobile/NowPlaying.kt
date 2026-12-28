@@ -119,7 +119,7 @@ class NowPlaying : NotificationListenerService() {
         }
         main.post {
             // Spotify may go to sleep after a long pause. On the lock screen its last song stays, so it can be played again there.
-            if (from === controller) { if (from != null || LockActivity.open == null) song0 = song; Page.tellSong() }
+            if (from === controller) { if (from != null || LockActivity.shown == null) song0 = song; Page.tellSong() }
         }
     }
     private var song0: JSONObject? = null
@@ -181,9 +181,9 @@ class NowPlaying : NotificationListenerService() {
 
     private fun screenOff() {
         val longPaused = pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 10 * 60_000
-        if (LockActivity.open != null && (longPaused || controller == null)) return LockActivity.open!!.finishAndRemoveTask()
+        if (LockActivity.shown != null && (longPaused || controller == null)) return LockActivity.shown!!.close()
         val again = LockActivity.swiped && !longPaused && controller != null // it was there a moment ago, so also while paused
-        if ((!playing && !again && LockActivity.open == null) || !Phone.lock(this) || !Settings.canDrawOverlays(this)) return
+        if ((!playing && !again && LockActivity.shown == null) || !Phone.lock(this) || !Settings.canDrawOverlays(this)) return
         startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
     }
 

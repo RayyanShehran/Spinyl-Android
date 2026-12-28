@@ -83,6 +83,9 @@ object Page {
         if (moved || fresh) call("setMode", "\"${to.mode}\",$fresh")
     }
 
+    /** The lock screen has become the app, or the other way round, in the same window */
+    fun turn(from: HostActivity) { if (host === from) call("setMode", "\"${from.mode}\",false,true") }
+
     /** The activity is gone for good, so the page lets go of it */
     fun detach(from: HostActivity) {
         val page = web ?: return
@@ -123,7 +126,7 @@ object Page {
             "tick" -> web?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             "open" -> here?.leave { Phone.link(it, message.getString("value")) }
             "spotify" -> here?.leave { Phone.spotify(it) }
-            "spinyl" -> here?.leave { Phone.spinyl(it) }
+            "spinyl" -> (here as? LockActivity)?.openApp()
             "listener" -> here?.let { Phone.turnOnAccess(it) }
             "appInfo" -> here?.let { Phone.appInfo(it) }
             "fonts" -> web?.context?.applicationContext?.let { context -> Thread { val all = Fonts.list(context); main.post { call("setFonts", all.toString()) } }.start() }
@@ -189,7 +192,7 @@ object Page {
 
     private class Chrome : WebChromeClient() {
         override fun onShowFileChooser(view: WebView, chosen: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-            val here = host as? MainActivity ?: return false
+            val here = host ?: return false
             here.choosePhoto(chosen)
             return true
         }

@@ -340,6 +340,7 @@ function createPhoneUI(engine) {
   jump("armed", 0);
   for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
   jump("joined", 1);
+  jump("opening", 1);
   jump("slide", 1);
   jump("way", 1);
   jump("place", 1);
@@ -416,16 +417,27 @@ function createPhoneUI(engine) {
   const seenIn = (k) => Math.max(...placesOf(k).map((p) => p.a));
 
   function pose() {
-    const [at, high] = armNow();
-    if (mode === "lock") {
-      const p = at, e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
-      const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)];
-      return {
-        a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
-        record: centered(phMix(a.record, b.record, e), up), pivot: phMix(a.pivot, b.pivot, e), cover: centered(phMix(a.cover || a.away, b.cover || b.away, e), up),
-        bare: up ? 0 : 1, covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e),
-      };
-    }
+    const [at, high] = armNow(), k = value("opening");
+    if (mode === "lock") return poseLock(at, high);
+    const q = poseApp(at, high);
+    if (k >= 1) return q;
+    // The lock screen turns into the app: the same vinyl goes over to its place there
+    const from = poseLock(at, high);
+    // A cover that only one of them has goes straight out to the left, or comes in from there
+    if (!q.covered) q.cover = [q.cover[0], from.cover[1], from.cover[2]]; else if (!from.covered) from.cover = [q.cover[0] - 400, q.cover[1], q.cover[2]];
+    for (const name of ["record", "pivot", "cover", "covered", "angle"]) q[name] = phMix(from[name], q[name], k);
+    return q;
+  }
+  function poseLock(at, high) {
+    const p = at, e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
+    const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)];
+    return {
+      a, b, e, p, high, up, half: up ? 180 : 390, turn: 0,
+      record: centered(phMix(a.record, b.record, e), up), pivot: phMix(a.pivot, b.pivot, e), cover: centered(phMix(a.cover || a.away, b.cover || b.away, e), up),
+      bare: up ? 0 : 1, covered: phMix(+!!a.cover, +!!b.cover, e), angle: phMix(phArm(a.pivot, p), phArm(b.pivot, p), e),
+    };
+  }
+  function poseApp(at, high) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
     const V = (box) => centered(box, true), [x, y, s] = PH_APP.cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
@@ -495,7 +507,14 @@ function createPhoneUI(engine) {
     drawArm(box, q.pivot, q.angle, q.high);
     drawn = { box, pivot: q.pivot, angle: q.angle, scale, turn: q.turn };
     show(arm, song ? value("armed") * (1 - (q.off || 0)) : 0);
-    show(world.children[2], mode === "app" ? value("darker") : 0);
+    const opening = value("opening");
+    show(world.children[2], mode === "app" ? value("darker") * opening : 0);
+    if (root.classList.contains("opening")) {
+      const k = running("opening") ? (now - moves.opening.start) / moves.opening.time : 1;
+      lock.style.opacity = k < 1 ? 1 - PH_EASE(k / 0.4) : "";
+      app.style.opacity = k < 1 ? PH_EASE((k - 0.45) / 0.55) : "";
+      if (k >= 1) root.classList.remove("opening");
+    }
     mode === "lock" ? drawLock(q) : drawApp(q);
     drawPlace();
     const busy = Object.keys(moves).some(running) || lift.time > 0 || arriving || (q.h > 0 && player.isPlaying());
@@ -1556,7 +1575,9 @@ function createPhoneUI(engine) {
       draw();
     },
     /* The page is in the app or over the lock screen. The lock screen is as it was left, also after the phone was unlocked. */
-    setMode(now, fresh) {
+    /* turns: the lock screen becomes the app, in the same window */
+    setMode(now, fresh, turns) {
+      const seen = turns && mode === "lock" && now === "app" && up && !document.hidden && !!song;
       if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0, waiting: 0 }; jump("type", 0); touch = null; }
       if (now !== mode) {
         closeAll();
@@ -1567,6 +1588,10 @@ function createPhoneUI(engine) {
       mode = now;
       root.dataset.mode = mode;
       drawSetup();
+      root.classList.toggle("opening", seen && !setupOpen);
+      lock.style.opacity = app.style.opacity = "";
+      jump("opening", 1);
+      if (seen && !setupOpen) app.style.opacity = 0, jump("opening", 0), go("opening", 1, 750);
       tellScreen();
       resized();
     },

@@ -70,8 +70,6 @@ object Phone {
         if (on && !Settings.canDrawOverlays(from)) open(from, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${from.packageName}".toUri()))
     }
 
-    /** From the lock screen, once the phone is unlocked */
-    fun spinyl(from: Context) = from.packageManager.getLaunchIntentForPackage(from.packageName)?.let { open(from, it) }
     fun spotify(from: Context) {
         val app = from.packageManager.getLaunchIntentForPackage(SPOTIFY)
         if (app != null) open(from, app) else Toast.makeText(from, "Spotify isn't installed on this phone", Toast.LENGTH_LONG).show()

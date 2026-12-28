@@ -1,45 +1,29 @@
 package dev.spinyl.mobile
 
-import android.net.Uri
-import android.view.OrientationEventListener
-import android.webkit.ValueCallback
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import org.json.JSONObject
+import android.os.Bundle
 
+/** The app, opened from its icon. From the lock screen, LockActivity becomes the app itself. */
 class MainActivity : HostActivity() {
     override val mode = "app"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        open = this
+    }
+    override fun onStart() {
+        super.onStart()
+        LockActivity.open?.takeIf { it.mode == "app" }?.finishAndRemoveTask() // one app is enough
+    }
+    override fun onDestroy() {
+        if (open === this) open = null
+        super.onDestroy()
+    }
     override fun goBack() { moveTaskToBack(true) }
     override fun leave(then: (HostActivity) -> Unit) = then(this)
 
-    private var chosen: ValueCallback<Array<Uri>>? = null
-    private val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        chosen?.onReceiveValue(uri?.let { arrayOf(it) })
-        chosen = null
-    }
-    fun choosePhoto(to: ValueCallback<Array<Uri>>) {
-        chosen?.onReceiveValue(null)
-        chosen = to
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
-
-    /** The lyrics lie on their side inside the page, so auto-rotate doesn't matter. This tells on which side the phone lies. */
-    private var flipped = false
-    private val sensor by lazy {
-        object : OrientationEventListener(this) {
-            override fun onOrientationChanged(angle: Int) {
-                val now = when (angle) { in 60..120 -> true; in 240..300 -> false; else -> return }
-                if (now != flipped) { flipped = now; Page.call("tilt", "$now") }
-            }
-        }
-    }
-    override fun setScreen(want: JSONObject) {
-        super.setScreen(want)
-        flipped = false
-        if (want.getBoolean("turned")) sensor.enable() else sensor.disable()
-    }
-    override fun onStop() {
-        sensor.disable()
-        super.onStop()
+    companion object {
+        @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy
+        var open: MainActivity? = null
+            private set
     }
 }

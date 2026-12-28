@@ -19,7 +19,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 svg .f { fill: currentColor; stroke: none; }
 #ph { position: fixed; inset: 0; overflow: hidden; touch-action: none; transition: --light .9s, --ink .9s; }
 #ph[data-mode=app] { background: #0c0c0c; }
-[data-mode=app] .lock, [data-mode=lock] :is(.app, .lyr) { display: none; }
+[data-mode=app]:not(.opening) .lock, [data-mode=lock] :is(.app, .lyr) { display: none; }
+.opening .lock { pointer-events: none; }
 
 /* ---- the record, its cover and the arm. 0, 0 is the middle of the screen ---- */
 .world { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }

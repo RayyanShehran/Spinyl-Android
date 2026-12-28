@@ -97,6 +97,15 @@ async function lock(viewport, name) {
     };
     look();
   });
+  // Its icon turns it into the app, without a jump and with the vinyl still turning. Sideways the phone turns the screen first.
+  if (name === "upright") for (let i = 0; i < 3; i++) {
+    const type = (await o.ui(() => __realVinyl.ui.getMode().type.to)) + 1;
+    await during(o, `${name}: type ${type} turns into the app`, () => o.ui(() => Phone.setMode("app", false, true)), 1500);
+    say(`${name}: and the lock screen is gone`, await o.ui(() => (document.querySelector("#ph").className.includes("opening") || document.querySelector(".lock").checkVisibility() || getComputedStyle(document.querySelector(".app")).opacity !== "1" ? ["not yet"] : [])));
+    await o.ui(() => Phone.setMode("lock", true)); await o.wait(300);
+    say(`${name}: and is whole when it comes back`, await o.ui(() => (getComputedStyle(document.querySelector(".lock")).opacity !== "1" ? ["faded"] : [])));
+    await tap(); await o.wait(1200);
+  }
   await o.play("a", { position: 60000 }); await o.wait(1500);
   await o.play("b", { position: 60000 }); await o.wait(4000);
   for (let i = 0; i < 3; i++) {
