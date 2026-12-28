@@ -1,0 +1,67 @@
+# The release button: Actions > Release > Run workflow. How to use it is in releases/README.md.
+name: Release
+run-name: ${{ inputs.try && 'Try a release' || 'Release' }}
+on:
+  workflow_dispatch:
+    inputs:
+      try:
+        description: Only try it. Builds and signs, but publishes nothing
+        type: boolean
+        default: false
+permissions: {}
+concurrency: release
+defaults:
+  run:
+    shell: bash
+jobs:
+  # Runs Gradle and everything it downloads, so it never gets the key
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that this version can be released
+        run: .github/release.sh check
+        env:
+          TRY: ${{ inputs.try }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Check that the app's page is up to date
+        run: python3 web/build.py --check
+      - name: Build
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  # Has the key, and runs only release.sh and Android's own tools
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: unsigned
+      - name: Sign
+        run: .github/release.sh sign unsigned/app-release-unsigned.apk
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      - name: Check the signed app, and publish it
+        run: .github/release.sh publish
+        env:
+          TRY: ${{ inputs.try }}
+          GH_TOKEN: ${{ github.token }}
