@@ -10,7 +10,15 @@ This is the phone version of [Spinyl](https://github.com/RayyanShehran/Spinyl) f
 
 ## Install
 
-You need Android 12 or later and the Spotify app. There is no finished download yet, so [build the app](#build) first, then open the APK on the phone.
+You need Android 12 or later and the Spotify app.
+
+1. On your phone, download the APK from the [latest release](https://github.com/RayyanShehran/Spinyl-Android/releases/latest).
+2. Open it. If Android asks, allow your browser or file app to install apps.
+3. Open Spinyl and follow its setup.
+
+You can also [build it yourself](#build).
+
+### Setup
 
 Spinyl asks for three things when you first open it:
 
@@ -64,7 +72,7 @@ Open **Settings**, then **Change** next to **Clock on the lock screen**.
 | It says nothing is playing | Check that Spinyl still has notification access, then play something in Spotify |
 | Many albums get a made-up record | Add a Discogs token. New albums are also only looked up on Wi-Fi, unless you choose **Any network** in the settings. Another phone's hotspot usually counts as mobile data |
 | It shows the wrong record | Tap **Vinyl** and pick another one, or use your own photo |
-| The new APK won't install | It was probably built on another computer, which signs it with another key. Remove the old app first. Its settings and saved records go with it |
+| The new APK won't install | The Spinyl on your phone was probably signed with another key, as test versions from before 0.1 and ones you build yourself are. Remove the old app first. Its settings and saved records go with it |
 
 ## Build
 
