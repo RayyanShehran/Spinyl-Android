@@ -11,7 +11,7 @@ def swap(text, old, new):
 ui = read(engine, 'ui.js')
 marks = '/* ------------------------------------------------------------ record size'
 if ui.count(marks) != 1: raise SystemExit("The desktop's ui.js has changed: can't tell where its layout starts.")
-ui = ui[:ui.index(marks)] + read(here, 'phone.js')
+ui = ui[:ui.index(marks)] + read(here, 'clock.js') + read(here, 'phone.js')
 ui = re.sub(r'@@(.+?)@@', lambda m: 'data:image/webp;base64,' + base64.b64encode(open(os.path.join(engine, m[1]), 'rb').read()).decode(), ui)
 js = read(engine, 'main.js')
 js = swap(js, '/*@@makeshift.js@@*/\n', read(engine, 'makeshift.js'))

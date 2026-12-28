@@ -44,7 +44,7 @@ const during = async (o, name, act, ms = 1300, sliding = false) => {
   say(`${name} (${frames} frames)`, wrong);
 };
 async function lock(viewport, name) {
-  const o = await open(viewport), tap = () => o.page.mouse.click(viewport.width * 0.5, viewport.height * 0.12);
+  const o = await open(viewport), tap = o.tap;
   await o.play("a");
   await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
@@ -143,9 +143,9 @@ async function app() {
   await o.play("a");
   await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
   await o.wait(1500);
-  await during(o, "app: the vinyl goes to the middle", () => o.page.click(".vinyl"));
-  await during(o, "app: the cover comes", () => o.page.click(".vinyl"));
-  await during(o, "app: the cover goes", () => o.page.click(".vinyl"));
+  await during(o, "app: the vinyl goes to the middle", () => o.tap());
+  await during(o, "app: the cover comes", () => o.tap());
+  await during(o, "app: the cover goes", () => o.tap());
   const swipe = async () => { await o.page.mouse.move(270, 420); await o.page.mouse.down(); await o.page.mouse.move(130, 420, { steps: 14 }); await o.page.mouse.up(); };
   await o.page.click(".choose"); await o.wait(3500); await o.ui(() => Phone.back()); await o.wait(1200); // so all vinyls are there
   await during(o, "app: choosing opens", () => o.page.click(".choose"), 1300, true);
@@ -160,7 +160,7 @@ async function app() {
   await during(o, "app: another album", () => o.play("b", { position: 0 }), 3500, true);
   await during(o, "app: back to the first album", () => o.play("a", { position: 0 }), 3500, true);
   await during(o, "app: two skips at once", async () => { await o.play("b", { position: 0 }); await o.wait(300); await o.play("a", { position: 0 }); await o.wait(1200); await o.play("b", { position: 0 }); await o.wait(1300); await o.play("a", { position: 0 }); }, 7000, true);
-  await o.page.click(".vinyl"); await o.wait(1000); await o.page.click(".vinyl");
+  await o.tap(); await o.wait(1000); await o.tap();
   await o.wait(1500);
   await during(o, "app: another album with the cover on", () => o.play("b", { position: 0 }), 3500, true);
   await o.browser.close();

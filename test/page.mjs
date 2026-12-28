@@ -5,7 +5,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url)), web = path.join(here, "../app/src/main/assets/web");
-const file = (n) => fs.readFileSync(path.join(here, "fixtures", n));
+export const file = (n) => fs.readFileSync(path.join(here, "fixtures", n));
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2", jpg: "image/jpeg" };
 export const SONGS = {
   a: { title: "Harbour Lights", artist: "The Demo Band, Guest", album: "Red Album", id: "spotify:track:a1", art: "https://appassets.androidplatform.net/cover/1.jpg", duration: 200000 },
@@ -48,5 +48,8 @@ export async function open(viewport = { width: 360, height: 780 }, { scale = 1, 
   await page.waitForFunction(() => sent.some((m) => m.what === "ready"));
   const play = (song, more = {}) => page.evaluate((s) => Phone.setState(s), song && { playing: true, position: 60000, speed: 1, ...SONGS[song], ...more });
   const ui = (f, arg) => page.evaluate(f, arg);
-  return { browser, page, errors, asked, play, ui, wait: (ms) => page.waitForTimeout(ms), sent: () => ui(() => sent) };
+  // A place on the vinyl, or on its cover where that is seen, away from the arm. A tap there goes to the next view.
+  const spot = () => ui(() => { const seen = (s) => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return +e.style.opacity > 0.5 && b.right > 40 && b.left < innerWidth - 40 && b; }, b = seen(".cover.now") || seen(".rec.now") || seen(".cover.lone"); return b ? [Math.max(20, b.left + b.width / 2), b.top + b.height / 2] : [180, 250]; });
+  const tap = async () => page.mouse.click(...(await spot()));
+  return { browser, page, errors, asked, spot, tap, play, ui, wait: (ms) => page.waitForTimeout(ms), sent: () => ui(() => sent) };
 }

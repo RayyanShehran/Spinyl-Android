@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -54,6 +55,7 @@ object Phone {
             .put("overlay", Settings.canDrawOverlays(context))
             .put("lock", lock(context))
             .put("wifi", wifi)
+            .put("brand", "${Build.MANUFACTURER} ${Build.BRAND}")
             .put("h24", DateFormat.is24HourFormat(context))
     }
 
@@ -63,6 +65,13 @@ object Phone {
     fun appInfo(from: Context) {
         Toast.makeText(from, "Open the menu at the top right and choose \"Allow restricted settings\"", Toast.LENGTH_LONG).show()
         open(from, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${from.packageName}".toUri()))
+    }
+
+    /** Xiaomi's own page for what else an app may do. Its switches can't be read, and it has moved between versions. */
+    fun xiaomi(from: Context) {
+        val page = Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", from.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${from.packageName}".toUri())
+        try { from.startActivity(page) } catch (_: android.content.ActivityNotFoundException) { open(from, details) } catch (_: SecurityException) { open(from, details) }
     }
 
     fun turnLock(from: Context, on: Boolean) {

@@ -100,6 +100,10 @@ object Page {
         if (ready) web?.evaluateJavascript("Phone.$function?.($arguments)") { then?.invoke(it) } else then?.invoke("null")
     }
     fun tellSong() = call("setState", NowPlaying.state?.toString() ?: "null")
+    /** How far the camera comes down from the top of the screen, as the page counts */
+    var room = 0f
+        set(value) { if (value != field) { field = value; tellRoom() } }
+    private fun tellRoom() = call("setRoom", "$room")
     fun tellPhone() { val page = web ?: return; call("setPhone", Phone.describe(page.context).toString()) }
 
     /** What the page asks for */
@@ -117,6 +121,7 @@ object Page {
             "ready" -> {
                 ready = true
                 tellPhone()
+                tellRoom()
                 here?.let { call("setMode", "\"${it.mode}\",true") }
                 tellSong()
             }
@@ -129,6 +134,7 @@ object Page {
             "spinyl" -> (here as? LockActivity)?.openApp()
             "listener" -> here?.let { Phone.turnOnAccess(it) }
             "appInfo" -> here?.let { Phone.appInfo(it) }
+            "xiaomi" -> here?.let { Phone.xiaomi(it) }
             "fonts" -> web?.context?.applicationContext?.let { context -> Thread { val all = Fonts.list(context); main.post { call("setFonts", all.toString()) } }.start() }
             "lock" -> here?.let { Phone.turnLock(it, message.getBoolean("value")); tellPhone() }
         }

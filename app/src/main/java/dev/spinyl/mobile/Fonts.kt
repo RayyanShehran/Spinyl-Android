@@ -21,7 +21,7 @@ object Fonts {
     private val FONT = Regex(".*\\.(ttf|otf)", RegexOption.IGNORE_CASE)
     // Fonts of other scripts, symbols, and slanted ones
     private val OTHER = Regex("(noto|.*(cjk|emoji|symbol|icon|italic|oblique|barcode)).*", RegexOption.IGNORE_CASE)
-    private val TEXT = listOf("OneUISans", "SamsungOne", "SamsungSans", "SECRoboto")
+    private val TEXT = listOf("OneUISans", "SamsungOne", "SamsungSans", "SECRoboto", "GoogleSansText", "GoogleSans", "MiSans")
     private const val LARGEST = 6_000_000L
 
     private fun system() = SystemFonts.getAvailableFonts().mapNotNull { it.file }.filter { FONT.matches(it.name) }.distinctBy { it.path }.sortedBy { it.name }
@@ -42,7 +42,7 @@ object Fonts {
 
     /** /font/clock?id= is one of the list, /font/text the font of the phone's own texts */
     fun open(context: Context, url: Uri): InputStream {
-        if (url.path == "/font/text") return TEXT.firstNotNullOfOrNull { name -> system().filter { it.name.startsWith(name, true) && !OTHER.matches(it.name) }.let { found -> found.firstOrNull { "semibold" in it.name.lowercase() || "600" in it.name } ?: found.firstOrNull() } }?.inputStream() ?: throw IOException()
+        if (url.path == "/font/text") return TEXT.firstNotNullOfOrNull { name -> system().filter { it.name.startsWith(name, true) && !OTHER.matches(it.name) && it.length() < LARGEST }.let { found -> found.firstOrNull { "semibold" in it.name.lowercase() || "600" in it.name } ?: found.firstOrNull() } }?.inputStream() ?: throw IOException()
         val id = url.getQueryParameter("id").orEmpty()
         system().firstOrNull { it.path == id }?.let { return it.inputStream() }
         val (app, name) = id.split("!", limit = 2).takeIf { it.size == 2 && it[0] in CLOCKS && FONT.matches(it[1]) } ?: throw IOException()
