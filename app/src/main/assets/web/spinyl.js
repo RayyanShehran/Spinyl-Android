@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "9529e93";
+  const VERSION = "800b6e9";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2329,6 +2329,7 @@ const PH_ICONS = {
   pause: '<rect class=f x=6 y=4.5 width=4 height=15 rx=1.4 /><rect class=f x=14 y=4.5 width=4 height=15 rx=1.4 />',
   play: '<path class=f d="M7.5 4.6v14.8a.8.8 0 0 0 1.2.7l11.6-7.400a.8.8 0 0 0 0-1.400L8.700 3.900a.8.8 0 0 0-1.200.7z"/>',
   lyrics: '<path d="M4 6h16M4 11h11M4 16h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', out: '<path d="M8 16L17 7M9.500 7H17v7.500"/>', up: '<path d="M6 14.5l6-6 6 6"/>',
+  on: '<path d="M9 5.500l6.500 6.500L9 18.500"/>',
   disc: '<circle cx=12 cy=12 r=9 /><circle cx=12 cy=12 r=2.6 />', find: '<circle cx=10.500 cy=10.500 r=6 /><path d="M15 15l5 5"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx=15 cy=7 r=2.200 /><circle cx=9 cy=17 r=2.200 />',
   photo: '<rect x=3 y=4 width=18 height=16 rx=2 /><path d="M4 17l5-5 4 4 3-3 4 4"/>', lines: '<path d="M4 8.500h16M7 15.500h10"/>', check: '<path d="M5 12.5l4.6 4.6L19 7.5" stroke-width=2.4 />',
@@ -2379,8 +2380,7 @@ function createPhoneUI(engine) {
       ${phAround("app")}
       <div class="page options" role=dialog aria-label=Settings><h2>Settings</h2>
         <div class=set>Lock screen<div data-key=lock><button value=1>On</button><button value=0>Off</button></div></div>
-        <div class=set>Clock on the lock screen<div><button class=change>Change</button></div></div>
-        <div class=set>Lyrics<div data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></div></div>
+        <div class=set>Clock on the lock screen<div><button class=change aria-label="Change the clock"><svg></svg>${phIcon("on", 22)}</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
@@ -2402,7 +2402,7 @@ function createPhoneUI(engine) {
         <button class=done>Start</button></div>
     </div>
     <div class="stage lyr">
-      <div class=words></div><p class=none></p>
+      <button class=vinyl aria-label="Size of the vinyl"></button><div class=words></div><p class=none></p>
       <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
     </div>
     <div class="stage lock">
@@ -2603,7 +2603,7 @@ function createPhoneUI(engine) {
     return { z, k, record: phMix(two.record, one.record, k), clock: two.clock, tall: z * phMix(PH_CLOCK.height, PH_CLOCK.digit, k) + PH_CLOCK.day };
   }
   function poseApp(at, high) {
-    const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
+    const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false);
     const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
     const cover = fits(PH_APP.cover), [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
@@ -2806,7 +2806,7 @@ function createPhoneUI(engine) {
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
     const view = moves.cover?.to ? "cover" : moves.middle?.to ? "middle" : "alone";
-    putAround($(".app > .around"), record, AROUND[view][moves.name?.to || !song ? 1 : 0], still("cover", "middle", "name", "options", "list", "lyrics"));
+    putAround($(".app > .around"), record, AROUND[view][!song ? 2 : moves.name?.to ? 1 : 0], still("cover", "middle", "name", "options", "list", "lyrics"), view === "cover");
     show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * first(h) * here : 0);
     if (h > 0) {
       for (const k of kinds) {
@@ -2824,18 +2824,25 @@ function createPhoneUI(engine) {
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length || (onDisc && inUse().crate === c) ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
     }
     show(lyr, early(PH_EASE((r - 0.6) / 0.4), r > 0));
+    // The lyrics are larger beside the big vinyl. On the way to the other size they go, and come back at their next place.
+    const whole = value("whole"), there = running("whole") ? PH_EASE(Math.abs(2 * whole - 1) * 1.6 - 0.6).toFixed(3) : "";
+    if (lyr.classList.contains("edge") !== whole < 0.5) lyr.classList.toggle("edge", whole < 0.5), toLine();
+    for (const el of lyrText) if (el.style.opacity !== there) el.style.opacity = there;
   }
 
   /* ---- the link along the edge of the vinyl ---- */
-  // Where its middle is, in degrees clockwise from the right: above two lines, as in "Nothing is playing", it is further up
-  const AROUND = { alone: [62, 30], middle: [128, 150], cover: [125, 150] }, AROUND_LOCK = [146, 138, -70];
-  function putAround(el, [x, y, s], angle, calm = true) {
+  // Where its middle is, in degrees clockwise from the right: with a name in one line, in two, and with "Nothing is playing". The arm
+  // never reaches it, wherever it is: waiting beside the vinyl, in the song or in the hand. Under a cover it is smaller, to stay clear of
+  // that one's corner too.
+  const AROUND = { alone: [62, 62, 30], middle: [128, 150, 150], cover: [155, 155, 150] }, AROUND_LOCK = [146, 154, -70];
+  function putAround(el, [x, y, s], angle, calm = true, small = false) {
     el.classList.toggle("away", !calm); // it goes while the vinyl moves, and comes back where that stops
     if (!calm) return;
+    el.classList.toggle("small", small);
     const top = angle < 0, r = s / 2 + (top ? 7 : 15), [cx, cy] = [x + 180 + s / 2, y + 390 + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
     let middle = (angle * Math.PI) / 180;
     // On the left it stays on the screen
-    if (middle > Math.PI / 2) middle = Math.min(middle, Math.acos(Math.max(-1, Math.min(1, (14 - cx) / r))) - half);
+    if (middle > Math.PI / 2 && cx - r < 14) middle = Math.min(middle, Math.acos((14 - cx) / r) - half);
     const at = (a) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`, ends = [at(middle - long), at(middle + long)];
     const d = top ? `M${ends[0]}A${r} ${r} 0 0 1 ${ends[1]}` : `M${ends[1]}A${r} ${r} 0 0 0 ${ends[0]}`, path = $("path", el);
     if (path.getAttribute("d") !== d) path.setAttribute("d", d);
@@ -2906,7 +2913,7 @@ function createPhoneUI(engine) {
     const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
     name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
     // Sideways the link is below the song's name, which each type has somewhere else
-    if (up) return putAround($(".around", lock), record, AROUND_LOCK[t], f === t && still());
+    if (up) return putAround($(".around", lock), record, AROUND_LOCK[t], f === t && still(), t === 1);
     const credit = $(".beside", lock);
     if (k > 0.5) credit.dataset.type = t;
     credit.style.opacity = f === t ? "" : 0;
@@ -3435,7 +3442,7 @@ function createPhoneUI(engine) {
     words.at = n;
     if (performance.now() < words.handsOff) return;
     words.handsOff = 0;
-    const line = lines[Math.max(0, n)], middle = look("lyrics", "edge") === "edge" ? 143 : 180;
+    const line = lines[Math.max(0, n)], middle = lyr.classList.contains("edge") ? 143 : 180;
     words.box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - middle, behavior: first ? "instant" : "smooth" });
   }
   setInterval(() => { if (!document.hidden) follow(); }, 100);
@@ -3443,14 +3450,15 @@ function createPhoneUI(engine) {
   function getReady() {
     clearTimeout(ready);
     ready = setTimeout(() => { ready = 0; draw(); }, 1500);
-    if (value("lyrics") === 0) {
-      readLyrics();
-      Object.assign(words, { at: -2, handsOff: 0 }); // to the right line at once
-      words.box.classList.add("still");
-      follow();
-      setTimeout(() => words.box.classList.remove("still"), 100);
-    }
+    if (value("lyrics") === 0) readLyrics(), toLine();
     draw();
+  }
+  /* To the right line at once */
+  function toLine() {
+    Object.assign(words, { at: -2, handsOff: 0 });
+    words.box.classList.add("still");
+    follow();
+    setTimeout(() => words.box.classList.remove("still"), 100);
   }
   // Scrolled by hand here, as a WebView doesn't do it for something that is turned. Synced lyrics go back to the song a while after.
   let scroll = null; // { id, y, at, speed, moved }
@@ -3504,6 +3512,18 @@ function createPhoneUI(engine) {
   $(".controls .words").addEventListener("click", () => setLyrics(true));
   for (const b of [$(".controls .words"), $(".close", lyr)]) b.addEventListener("pointerdown", getReady);
   $(".close", lyr).addEventListener("click", () => setLyrics(false));
+  /* A tap on the vinyl: the big one at the edge, or the whole one with smaller lyrics. Another tap on the way turns around from there. */
+  const lyrText = [words.box, $(".none", lyr), $(".names", lyr)];
+  jump("whole", +(look("lyrics", "edge") === "whole"));
+  $(".vinyl", lyr).addEventListener("click", (e) => {
+    if ((e.detail && !onRecord(e)) || !lyricsOn || running("lyrics")) return;
+    const whole = 1 - moves.whole.to;
+    settings.set("phone-lyrics", whole ? "whole" : "edge");
+    if (!running("whole")) return go("whole", whole, 900);
+    clock = performance.now();
+    moves.whole = { from: value("whole"), to: whole, start: NEXT, time: ON_THE_WAY, ease: PH_ONWARD };
+    draw();
+  });
 
   /* ---- choosing a vinyl, the settings and the token: each takes the place of the main screen's text ---- */
   function openSheet(name) {
@@ -3784,11 +3804,10 @@ function createPhoneUI(engine) {
   /* The settings */
   function drawOptions() {
     for (const group of all(".set > [data-key]")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { lyrics: "edge", arm: "silver", search: "wifi" }[key]);
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { arm: "silver", search: "wifi" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
-    lyr.classList.toggle("edge", look("lyrics", "edge") === "edge");
   }
   for (const group of all(".set > [data-key]")) group.addEventListener("click", ({ target: { value } }) => {
     if (!value) return;
@@ -3956,10 +3975,17 @@ function createPhoneUI(engine) {
     const now = new Date(), minutes = String(now.getMinutes()).padStart(2, "0");
     return [has.h24 ? String(now.getHours()).padStart(2, "0") : String(now.getHours() % 12 || 12), minutes];
   };
+  /* In the settings the clock itself stands for its setting, in one line, which starts where the other words do */
+  function drawChange(h, m) {
+    const el = $(".change svg"), long = phFace(el, h, m, clockFont, true), { width, height } = phClock(true), high = 28;
+    el.setAttribute("viewBox", `${((width - long) / 2).toFixed(2)} 0 ${long.toFixed(2)} ${height}`);
+    el.setAttribute("width", ((high * long) / height).toFixed(2));
+    el.setAttribute("height", high);
+  }
   function drawClock() {
     const [h, m] = timeNow(), day = new Date().toLocaleDateString(navigator.language, { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
     const one = inOne(), t = h + m + one;
-    if (face.dataset.t !== t) (face.dataset.t = t), phFace(face, h, m, clockFont, one), (shownFace.dataset.one = ""), drawSamples();
+    if (face.dataset.t !== t) (face.dataset.t = t), phFace(face, h, m, clockFont, one), (shownFace.dataset.one = ""), drawSamples(), drawChange(h, m);
     if (dayEl.textContent !== day) dayEl.textContent = shownDay.textContent = day, (shownFace.dataset.one = "");
     const shows = value("one") >= 0.5;
     if (sheet === "clock" && shownFace.dataset.one !== String(shows)) (shownFace.dataset.one = shows), (faceLong = phFace(shownFace, h, m, clockFont, shows)), (dayLong = shownDay.offsetWidth), draw();

@@ -157,7 +157,7 @@ async function controls() {
   await o.page.click(".mine"); await o.wait(2500);
   ok("and can be removed", (await o.ui(() => __realVinyl.ui.engine.getState().source)) !== "own");
   await o.page.click(".gear"); await o.wait(1200);
-  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Big vinyl,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
+  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
   await shot(o, "settings");
   const wide = await o.page.$$eval(".set button", (l) => Math.max(...l.map((b) => b.getBoundingClientRect().right)));
   ok("all words are on the screen", wide <= 356, wide);
@@ -179,7 +179,15 @@ async function controls() {
   ok("Back closes the lyrics", (await o.ui(() => Phone.back())) === true); await o.wait(1300);
   ok("and they are gone", !(await visible(o, ".lyr")) && (await visible(o, ".controls")));
   await o.page.click(".controls .words"); await o.wait(1300);
-  await o.ui(() => localStorage.setItem("real-vinyl:phone-lyrics", "whole"));
+  const size = () => o.ui(() => document.querySelector(".rec.now").getBoundingClientRect().width), press = async () => o.page.mouse.click(...(await o.spot())), big = await size();
+  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
+  await press(); await o.wait(1200); await shot(o, "lyrics-whole");
+  ok("a tap on the vinyl beside the lyrics makes it smaller", (await size()) < big * 0.9 && (await inPlace()) && (await mode(o)).lyricsOn, `${big} ${await size()}`);
+  await press(); await o.wait(300); await press(); await o.wait(1100);
+  ok("two quick taps end where they began", (await size()) < big * 0.9, await size());
+  await press(); await o.wait(1200);
+  ok("and the next makes it big again", Math.abs((await size()) - big) < 1 && (await inPlace()), await size());
+  await press(); await o.wait(1200);
   await o.page.click(".lyr .words .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
   await finish(o, "controls");
