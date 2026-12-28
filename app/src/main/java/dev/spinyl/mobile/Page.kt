@@ -123,6 +123,7 @@ object Page {
             "tick" -> web?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             "open" -> here?.leave { Phone.link(it, message.getString("value")) }
             "spotify" -> here?.leave { Phone.spotify(it) }
+            "spinyl" -> here?.leave { Phone.spinyl(it) }
             "listener" -> here?.let { Phone.turnOnAccess(it) }
             "appInfo" -> here?.let { Phone.appInfo(it) }
             "fonts" -> web?.context?.applicationContext?.let { context -> Thread { val all = Fonts.list(context); main.post { call("setFonts", all.toString()) } }.start() }

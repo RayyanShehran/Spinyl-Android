@@ -64,6 +64,15 @@ async function controls() {
   ok("choosing starts with the vinyl in use", first[1] === "real" && first[3] === "in use" && (await lit()) === "Real", String(first));
   ok("it has no arm, and the link stays", !(await visible(o, ".arm")) && (await visible(o, ".pick .credit")) && !(await visible(o, ".app > .credit")));
   await shot(o, "choose");
+  // Between the lines above the vinyls there is always clear room, whatever the vinyl is called
+  const squeezed = () => o.ui(() => {
+    const text = (e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(), size = parseFloat(getComputedStyle(e).fontSize), spare = (b.height / Math.max(1, Math.round(b.height / (size * 1.2))) - size) / 2; return [b.top + spare, b.bottom - spare]; };
+    const seen = (s) => [...document.querySelectorAll(s)].find((e) => +e.style.opacity > 0.7), rows = [document.querySelector(".pick h2"), document.querySelector(".which button"), seen(".kind")].map(text);
+    const under = seen(".pick .credit") ? text(seen(".pick .credit")) : (({ top, bottom }) => [top + 8, bottom - 8])(document.querySelector(".tones").getBoundingClientRect());
+    const gaps = [...rows, under, [226]].map((r, i, all) => i && Math.round(r[0] - all[i - 1][1])).slice(1);
+    return gaps.some((g) => g < 9) ? gaps.join() : "";
+  });
+  ok("the lines above the vinyls have room", !(await squeezed()), await squeezed());
   const was = await photo();
   await swipe(0, 120);
   const second = await kind();
@@ -74,15 +83,19 @@ async function controls() {
   await o.page.mouse.click(180, 290); await o.wait(900);
   ok("a tap on the one behind brings that one", (await kind())[2] !== second[2], String(await kind()));
   await swipe(0, -120);
-  ok("a pull up brings the last one back", (await kind())[2] === second[2], String(await kind()));
+  ok("a pull up brings the last one back", (await kind())[0] === second[0], String(await kind()));
   await swipe(-230, 5);
   ok("sideways is the crate with only made-up ones", (await lit()) === "Made up" && (await kind())[1] === "made up" && (await kind())[2] === "1 of 9", String(await kind()));
   await o.page.click(".which button[value='0']"); await o.wait(900);
   await o.page.waitForFunction(() => [...document.querySelectorAll(".kind")].some((k) => /Black/.test(k.textContent)), null, { timeout: 20000 }).catch(() => {});
   const names = await o.ui(() => [...document.querySelectorAll(".kind")].map((k) => k.textContent));
   ok("the black ones come after those in color, and two that look the same are one", names.indexOf("Black, 180 Gram") === names.indexOf("Marbled") - 1 && names.filter((n) => /Black/.test(n)).length === 1, names.join());
-  for (let i = 0; i < 6; i++) await swipe(0, 120);
+  for (let i = 0; i < 6 && !/Black/.test((await kind())[0]); i++) await swipe(0, 120);
   ok("a black one is there to use", (await kind())[0] === "Black, 180 Gram", String(await kind()));
+  await swipe(0, 120);
+  ok("after the last one comes the first again", (await kind())[0] === first[0] && /^1 of/.test((await kind())[2]), String(await kind()));
+  await swipe(0, -120);
+  ok("and before the first the last one", (await kind())[0] === "Black, 180 Gram", String(await kind()));
   await o.wait(800); await shot(o, "choose-black");
   ok("Back closes the crates", (await o.ui(() => Phone.back())) === true && (await mode(o)).sheet === null);
   await o.wait(1200); await o.page.click(".choose"); await o.wait(1200);
@@ -102,6 +115,7 @@ async function controls() {
   const made = await kind();
   ok("a tap on the word brings the made-up ones", made[1] === "made up", String(made));
   await o.wait(2500); await shot(o, "choose-made");
+  ok("the colors have room too", !(await squeezed()), await squeezed());
   await o.page.mouse.click(180, 330); await o.wait(2500);
   ok("one of those can be used too", !(await visible(o, ".app > .credit")) && (await o.ui(() => __realVinyl.ui.engine.getState().onDisc)) === "made");
   await shot(o, "made-up");
@@ -198,13 +212,16 @@ async function lock(viewport, name) {
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
-      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .credit")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .enter svg"), on(".lock .credit")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
       const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
       words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (b.s === ".lock .credit" ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
     ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
+  const on = (await mode(o)).type.to, icon = await (await o.page.$(".lock .enter")).boundingBox();
+  await o.page.mouse.click(icon.x + 3, icon.y + 3); await o.wait(300);
+  ok(`${name}: the icon opens Spinyl and leaves the screen as it is`, !!(await last(o, "spinyl")) && (await mode(o)).type.to === on && icon.width >= 48 && icon.height >= 48, JSON.stringify(icon));
   await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2 + 5, viewport.height * 0.9 - 15); await o.wait(100);
   ok(`${name}: a small move does nothing yet`, !(await last(o, "away")));
   await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9 - 40); await o.wait(50);
@@ -325,6 +342,36 @@ async function names() {
   }
   await finish(o, "names");
 }
+// A cover without color gets a background from the vinyl that is on, as on the desktop. One with its own colors keeps them.
+async function mixing() {
+  const o = await open(), art = "https://appassets.androidplatform.net/cover/4.jpg";
+  const ground = () => o.ui(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; const from = [...document.querySelectorAll(".bgs canvas")]; x.drawImage(from.at(-1), 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); });
+  const off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))), madeUp = async (n) => {
+    await o.page.click(".choose"); await o.wait(1500); await o.page.click(".which button[value='1']"); await o.wait(1200);
+    for (; n; n--) { await o.page.mouse.move(180, 350); await o.page.mouse.down(); await o.page.mouse.move(180, 480, { steps: 5 }); await o.page.mouse.up(); await o.wait(900); }
+    await o.wait(3000); await o.page.mouse.click(180, 420);
+  };
+  await o.play("a", { art }); await comes(o, ".app > .credit"); await o.wait(2500);
+  const red = await ground();
+  ok("a gray cover takes the red of its vinyl", red[0] > red[1] + 40 && red[0] > red[2] + 40, String(red));
+  await shot(o, "mix-red");
+  await madeUp(1); await o.wait(1000);
+  const other = await ground();
+  ok("another vinyl changes it right away", off(red, other) > 25, `${red} ${other}`);
+  await shot(o, "mix-other");
+  await o.wait(3000);
+  ok("and only once", off(await ground(), other) < 8, `${other} ${await ground()}`);
+  await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(800);
+  ok("the lock screen has the same", off(await ground(), other) < 8);
+  await o.ui(() => Phone.setMode("app", true)); await o.wait(500);
+  await o.play("b"); await o.wait(5000);
+  const own = await ground();
+  await o.play("a", { art }); await o.wait(2000);
+  ok("back at the album it is there again", off(await ground(), other) < 8, `${other} ${await ground()}`);
+  await o.play("b"); await o.wait(3000); await madeUp(2); await o.wait(3000);
+  ok("a cover with colors of its own keeps its background", off(await ground(), own) < 4, `${own} ${await ground()}`);
+  await finish(o, "mixing");
+}
 // New albums wait for Wi-Fi, saved ones may use mobile data
 async function network() {
   const searches = (o) => o.asked.filter((u) => /database\/search|musicbrainz/.test(u)).length, wifi = (o, on) => o.ui((on) => Phone.setPhone({ wifi: on }), on);
@@ -349,7 +396,7 @@ async function network() {
   await o.play("a");
   ok("a saved album has its vinyl on mobile data", (await comes(o, ".app > .credit")) && o.asked.length === before, o.asked.slice(before).join(" "));
   await o.play("b");
-  await o.wait(1500);
+  await o.wait(3500);
   await later(o, 7);
   before = o.asked.length;
   await o.play("a");
@@ -420,7 +467,7 @@ async function covers() {
   ok("one that was looked for with the icon is looked for again", (await again(true)) > 0);
   await finish(o, "covers");
 }
-const parts = { covers, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+const parts = { covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

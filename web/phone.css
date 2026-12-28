@@ -109,17 +109,19 @@ svg .f { fill: currentColor; stroke: none; }
 .pick .field { left: 0; top: 200px; width: 360px; height: 450px; touch-action: none; }
 .pick .field:active { opacity: 1; }
 .kinds { inset: 0; pointer-events: none; }
-.kind { position: absolute; left: 20px; top: 114px; width: 320px; line-height: 1.16; font-weight: 800; letter-spacing: -.025em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.which { left: 20px; top: 73px; display: flex; gap: 14px; }
+.kind { position: absolute; left: 20px; width: 320px; line-height: 1.16; font-weight: 800; letter-spacing: -.025em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.pick h2 { top: 40px; }
+.pick > .close { top: 27px; }
+.which { left: 20px; top: 77px; display: flex; gap: 14px; }
 .which button { font-size: 23px; line-height: 28px; font-weight: 800; letter-spacing: -.025em; padding: 3px 0 5px; }
 .nothing { left: 40px; top: 410px; width: 280px; margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; text-align: center; text-wrap: balance; }
 /* The dots are small, so each can be touched up to halfway to the next one */
-.tones { left: 14px; top: 162px; display: flex; }
+.tones { left: 14px; top: 174px; display: flex; }
 .tones button { width: 36px; height: 40px; }
 .tones button:active { opacity: 1; }
 .tones button::before { content: ""; display: block; width: 24px; height: 24px; margin: 0 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px color-mix(in srgb, var(--light) 40%, transparent); }
 .tones button[aria-pressed=true]::before { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4.5px var(--light); }
-.pick .credit { display: block; left: 20px; top: 166px; padding: 8px 0; color: inherit; }
+.pick .credit { display: block; left: 20px; top: 181px; padding: 8px 0; color: inherit; }
 .pick :is(.find, .mine) { left: 9px; top: 664px; width: 90px; font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; white-space: nowrap; }
 .pick .mine { left: 261px; }
 .pick :is(.find, .mine) i { width: 46px; height: 46px; margin: 0 auto 7px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--light) 16%, var(--ink)); }
@@ -207,6 +209,10 @@ svg .f { fill: currentColor; stroke: none; }
 .side .song .bar { position: relative; top: 0; margin-top: 17px; }
 .lock .name { text-align: center; }
 .name .title { margin: 0 24px; font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.lock .enter { left: 302px; top: 34px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; opacity: .8; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .3)); }
+.enter svg { stroke-width: 1.6; }
+.lock .enter:active { opacity: .5; }
+.side .enter { left: 722px; top: 20px; }
 .lock .credit { left: auto; top: auto; right: 6px; bottom: 6px; padding: 10px; font-size: 10px; transition: opacity .3s; }
 .lock .credit.narrow { width: 68px; box-sizing: content-box; line-height: 13px; text-align: right; white-space: normal; }
 

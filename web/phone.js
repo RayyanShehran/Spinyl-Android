@@ -148,10 +148,11 @@ function phName(text) {
   return best;
 }
 
-/* A vinyl's name: on one line as large as it fits, else on two smaller ones. What is longer still ends in dots. */
+/* A vinyl's name: on one line as large as it fits, else on two smaller ones. What is longer still ends in dots. Either way it is in the
+ * middle of the same place, so the space above and below it stays even. */
 function phKindSize(text) {
   const pen = document.createElement("canvas").getContext("2d"), words = text.trim().split(/\s+/);
-  for (let size = 40; size > 19; size--) {
+  for (let size = 36; size > 18; size--) {
     pen.font = PH_FONT.replace("100px", `${size}px`);
     pen.letterSpacing = `${-0.025 * size}px`;
     let lines = 1, line = "", fits = true;
@@ -162,9 +163,9 @@ function phKindSize(text) {
       if (line) lines++;
       line = word;
     }
-    if (fits && (lines === 1 || (lines === 2 && size <= 28))) return size;
+    if (fits && (lines === 1 || (lines === 2 && size <= 22))) if (lines === 2 || size >= 24) return { size, lines };
   }
-  return 19;
+  return { size: 19, lines: 2 };
 }
 
 /* Draws hours over minutes in the svg `el`: each digit in the middle of its own field, all as high as Samsung's */
@@ -181,6 +182,7 @@ function phFace(el, hours, minutes, font) {
 }
 
 const PH_ICONS = {
+  player: '<path d="M17.300 5.700A9 9 0 1 0 19.800 9.500"/><circle cx=11.300 cy=12.500 r=1.700 /><path d="M21 3.200L19 11.500l-3.200 3.300"/><circle class=f cx=21 cy=3 r=1.200 />',
   prev: '<path class=f d="M19 5v14L8 12z"/><rect class=f x=5 y=5 width=2.4 height=14 rx=1 />',
   next: '<path class=f d="M5 5v14l11-7z"/><rect class=f x=16.6 y=5 width=2.4 height=14 rx=1 />',
   pause: '<rect class=f x=6 y=4.5 width=4 height=15 rx=1.4 /><rect class=f x=14 y=4.5 width=4 height=15 rx=1.4 />',
@@ -260,6 +262,7 @@ function createPhoneUI(engine) {
       <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day></div>
       ${[0, 1].map(() => "<div class=song><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>").join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
+      <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
       <a class=credit>Data provided by Discogs</a>
     </div>
     <div class=toast role=status></div>`;
@@ -336,6 +339,7 @@ function createPhoneUI(engine) {
   jump("vinyl", 0);
   jump("armed", 0);
   for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
+  jump("joined", 1);
   jump("slide", 1);
   jump("way", 1);
   jump("place", 1);
@@ -372,7 +376,8 @@ function createPhoneUI(engine) {
 
   /* Choosing: two record crates next to each other, one with the real vinyls and one with those made up from the cover. In each the one
    * in front stands before the others. `pick0` and `pick1` are the numbers of those in front, with everything between two of them while
-   * they move, and `crate` is the crate that is on the screen. The next one comes when the one in front goes down, where it fades away. */
+   * they move, and `crate` is the crate that is on the screen. The next one comes when the one in front goes down, where it fades away.
+   * After the last one comes the first again, so these numbers go on in both directions. */
   const APART = 372, BEHIND = 3; // from crate to crate, and how many are seen behind the one in front
   let kinds = []; // the vinyls to choose from, see fillList: each has its `crate` and its number `n` in there
   let worn = null; // the one that is on
@@ -381,15 +386,34 @@ function createPhoneUI(engine) {
   const isWorn = (k) => k === worn && (!k.made || tone === wornTone); // in another color it isn't the record that is on
   let carried = null; // the one that was just chosen: its picture is on the record, in `before`, until the engine has it
   const inCrate = (c) => kinds.filter((k) => k.crate === c);
-  const depth = (k) => k.n - value("pick" + k.crate); // 0 in front, more behind it, less than 0 on the way down
+  const sizes = [0, 0]; // how many each crate has
+  const around = (x, size) => ((x % size) + size) % size;
+  const wrap = (d, size) => (size > 1 ? around(d + 1, size) - 1 : d);
+  const depth = (k) => wrap(k.n - value("pick" + k.crate), sizes[k.crate]); // 0 in front, more behind it, less than 0 on the way down
+  const frontOf = (c, by = 0) => inCrate(c)[sizes[c] > 1 ? around(Math.round(moves["pick" + c].to) + by, sizes[c]) : Math.round(moves["pick" + c].to) + by];
+  const turnTo = (k) => { const at = moves["pick" + k.crate].to, size = sizes[k.crate]; return size > 1 ? at + around(k.n - at + Math.floor(size / 2), size) - Math.floor(size / 2) : k.n; }; // the short way round
   const aside = (c) => (c - value("crate")) * APART;
   const inUse = () => worn || { crate: moves.crate.to, n: value("pick" + moves.crate.to) };
-  function pickBox(k, h) {
-    const d = depth(k), front = 1 - Math.min(1, Math.abs(d)), [, top, size] = PH_APP.list, back = Math.min(BEHIND + 1, Math.max(0, d));
+  function pickBox(k, h, d = depth(k)) {
+    const front = 1 - Math.min(1, Math.abs(d)), [, top, size] = PH_APP.list, back = Math.min(BEHIND + 1, Math.max(0, d));
     const s = (size - 18 * back) * (1 - 0.045 * value("dip") * front);
     return [180 + aside(k.crate) - s / 2, top - 26 * back + 230 * Math.min(1, Math.max(0, -d)) + (size - 18 * back - s) / 2 + 760 * (1 - h), s];
   }
-  const seenIn = (k) => { const d = depth(k); return d <= -1 || Math.abs(aside(k.crate)) >= 360 ? 0 : d < 0 ? 1 - PH_EASE((-d - 0.35) / 0.65) : 1 - Math.min(1, Math.max(0, d - BEHIND)); };
+  /* Where a vinyl is seen, as { d: how deep, a: how clearly }. In a small crate the one that goes down already comes back behind the
+   * others. When more vinyls were found, those that get another place go over to it. */
+  function placesOf(k) {
+    if (Math.abs(aside(k.crate)) >= 360) return [{ d: depth(k), a: 0 }];
+    const all = (d, size) => {
+      const behind = (d) => 1 - Math.min(1, Math.max(0, d - BEHIND)), list = [{ d, a: d <= -1 ? 0 : d < 0 ? 1 - PH_EASE((-d - 0.35) / 0.65) : behind(d) }];
+      if (size > 1 && d < 0) list.push({ d: d + size, a: Math.min(-d, behind(d + size)) });
+      return list;
+    };
+    const now = all(depth(k), sizes[k.crate]), j = value("joined");
+    if (j >= 1 || !k.was) return now;
+    const was = all(wrap(k.was.n - value("pick" + k.crate) + k.was.by, k.was.size), k.was.size), same = (p, list) => list.some((o) => Math.abs(o.d - p.d) < 0.01);
+    return [...now.map((p) => (same(p, was) ? p : { d: p.d, a: p.a * j })), ...was.filter((p) => !same(p, now)).map((p) => ({ d: p.d, a: p.a * (1 - j) }))];
+  }
+  const seenIn = (k) => Math.max(...placesOf(k).map((p) => p.a));
 
   function pose() {
     const [at, high] = armNow();
@@ -450,7 +474,7 @@ function createPhoneUI(engine) {
     const cover = middle(q.cover), bare = pastDisc(q), under = phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
     const inside = (b) => [b[0] + 0.1 * b[2], b[1] + 0.1 * b[2], 0.8 * b[2]]; // a cover in the place of a record
     place(nowRec, beside(under, comes), 300);
-    show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? seenIn(worn) : 0, q.h) : 1));
+    show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? placesOf(worn)[0].a : 0, q.h) : 1));
     place(nowCover, beside(cover, comes), 300);
     show(nowCover, q.covered > 0 ? 1 : 0);
     place(lone, beside(inside(under), comes), 300);
@@ -530,18 +554,17 @@ function createPhoneUI(engine) {
     return c;
   }
   function drawOthers({ h = 0 }) {
-    const shade = (k) => 0.14 * h * Math.min(BEHIND, Math.max(0, depth(k))), angle = (engine.getAngle() * Math.PI) / 180;
-    $(".dim", nowRec).style.opacity = shade(inUse()).toFixed(3);
+    const shade = (d) => 0.14 * h * Math.min(BEHIND, Math.max(0, d)), angle = (engine.getAngle() * Math.PI) / 180;
+    $(".dim", nowRec).style.opacity = shade(depth(inUse())).toFixed(3);
     for (const deck of decks) deck.list = [];
     let arriving = false;
-    for (const k of kinds) {
-      const front = Math.abs(depth(k)) < 0.5, there = k.disc ? Math.min(1, (clock - k.since) / 250) : 0;
-      const seen = h > 0 && !isWorn(k) ? seenIn(k) * (front ? 1 : there) * (k === worn ? h : 1) : 0;
+    for (const k of kinds) for (const [i, { d, a }] of placesOf(k).entries()) {
+      const front = Math.abs(d) < 0.5, there = k.disc ? Math.min(1, (clock - k.since) / 250) : 0;
+      const seen = h > 0 && !(isWorn(k) && !i) ? a * (front ? 1 : there) * (k === worn ? h : 1) : 0;
       if (seen <= 0.004) continue;
       arriving ||= there > 0 && there < 1;
-      // The one that is on has 0. Those before it are above, and those behind it below.
-      const z = inUse().n - k.n >= 0 && inUse().crate === k.crate ? Math.ceil(inUse().n - k.n) : -1 - k.n;
-      decks[+(z > 0)].list.push({ k, z, seen, there, box: centered(pickBox(k, h), true) });
+      // Those in front of the one that is on are above it, the others below
+      decks[+(inUse().crate === k.crate && d < depth(inUse()))].list.push({ k, d, seen, there, box: centered(pickBox(k, h, d), true) });
     }
     const px = unit() * devicePixelRatio, [wide, high] = [innerWidth, innerHeight].map((n) => Math.round(n * devicePixelRatio));
     for (const deck of decks) {
@@ -555,8 +578,8 @@ function createPhoneUI(engine) {
       const pen = (deck.pen ||= el.getContext("2d")), { shadow, sheen, size, pad } = looksOf(across());
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, wide, high);
-      for (const { k, seen, there, box: [x, y, s] } of list.sort((a, b) => a.z - b.z)) {
-        const half = size / 2, all = (s * px) / size, dark = shade(k);
+      for (const { k, d, seen, there, box: [x, y, s] } of list.sort((a, b) => b.d - a.d)) {
+        const half = size / 2, all = (s * px) / size, dark = shade(d);
         pen.setTransform(all, 0, 0, all, wide / 2 + (x + s / 2) * px, high / 2 + (y + s / 2) * px);
         pen.globalAlpha = seen;
         pen.drawImage(shadow, -half - pad, -half - pad);
@@ -592,7 +615,7 @@ function createPhoneUI(engine) {
         show(k.text, (1 - PH_EASE(Math.abs(d) * 2)) * close(k.crate));
         k.text.style.transform = `translate(${aside(k.crate).toFixed(2)}px,${(-12 * d).toFixed(2)}px)`;
       }
-      const c = value("crate") < 0.5 ? 0 : 1, front = inCrate(c)[Math.round(moves["pick" + c].to)], credit = $(".credit", $(".pick"));
+      const c = value("crate") < 0.5 ? 0 : 1, front = frontOf(c), credit = $(".credit", $(".pick"));
       show(credit, 0.8 * near);
       if (near > 0) credit.dataset.url = (front?.link ? front : kinds.find((k) => k.link && seenIn(k) > 0) || front)?.link || "";
       show($(".tones"), $(".tones").childElementCount > 1 ? close(1) : 0);
@@ -869,8 +892,7 @@ function createPhoneUI(engine) {
     if (stays !== null) follows();
     for (const el of all(".title")) say(el, m.title);
     sayBig(m.title);
-    for (const el of all(".album:not(.artist)")) say(el, m.album_title);
-    for (const el of all(".song .artist", lock)) say(el, `${item.artists} • ${m.album_title}`);
+    for (const el of all(".album:not(.artist), .song .artist")) say(el, `${item.artists} • ${m.album_title}`);
     say($(".name .artist", lock), item.artists);
   }
 
@@ -932,16 +954,26 @@ function createPhoneUI(engine) {
   /* ---- the background: the colors of the cover, or of the record too if the cover has only one ---- */
   const grounds = $(".bgs");
   let ground = 0;
+  let borrowing = false; // this cover has too little color of its own, so the vinyl that is on gives the rest, as on the desktop
+  const mixes = new WeakMap(); // the engine's choice -> { art, made }, for when it comes back
   async function setGround() {
     const mine = ++ground, p = song && prepare(song.art);
+    borrowing = false;
     if (!p) return;
     if (!p.ground) await p.all;
     if (mine !== ground || !song || !p.ground) return;
+    borrowing = p.ground.usesRecord;
     let record = null, made = p.ground;
     if (made.usesRecord) {
       await null; // the engine puts the record on right after this
-      record = moves.vinyl.to === 1 && !engine.getState().late && engine.getState().onDisc !== "none" ? engine.element : null;
-      if (record) made = (await paintGround(p.picture, record)) || made;
+      // The one that was just chosen is known here before the engine has it
+      record = moves.vinyl.to !== 1 ? null : carried ? before : !engine.getState().late && engine.getState().onDisc !== "none" ? engine.element : null;
+      const of = record === engine.element ? onDisc : null, known = of && mixes.get(of);
+      if (known?.art === song.art) made = known.made;
+      else if (record) {
+        const { art } = song, mix = await paintGround(p.picture, record);
+        if (mix) made = mix, of && of === onDisc && mixes.set(of, { art, made });
+      }
       if (mine !== ground || !song) return;
     }
     made = { ...made, canvas: made.draw() };
@@ -998,7 +1030,8 @@ function createPhoneUI(engine) {
   /* ---- the engine has news: another photo, another note ---- */
   function refresh() {
     const state = engine.getState(), here = state.onDisc !== "none" && !state.late;
-    if (engine.element.dataset.photo !== photoSeen) {
+    const another = engine.element.dataset.photo !== photoSeen;
+    if (another) {
       photoSeen = engine.element.dataset.photo;
       // Another vinyl of the same album fades in over the last one. That one was copied when it was painted.
       if (carried) setTimeout(putDown, 60);
@@ -1010,6 +1043,7 @@ function createPhoneUI(engine) {
     if (here && !leaving && albumShown === song?.album) {
       if (moves.vinyl.to !== 1) go("vinyl", 1, 700), borrows && setGround();
       else if (borrows) borrows = false, setTimeout(() => setGround(), 950); // of the song that is there by then
+      else if (another && borrowing && !carried && !sliding()) setGround();
     } else if (state.onDisc === "none" && moves.vinyl.to === 1 && !carried) go("vinyl", 0, 500);
     // The last album's record may still be known here after it left the screen
     root.classList.toggle("discogs", state.onDisc === "discogs" && (!state.late || albumShown !== song?.album));
@@ -1138,7 +1172,7 @@ function createPhoneUI(engine) {
   function openSheet(name) {
     wanted = null;
     if (name === "list") fillList(true);
-    else if (sheet === "list" && worn) go("pick" + worn.crate, worn.n, 800), go("crate", worn.crate, 800); // left without a change
+    else if (sheet === "list" && worn) go("pick" + worn.crate, turnTo(worn), 800), go("crate", worn.crate, 800); // left without a change
     sheet = name;
     go("list", name === "list" ? 1 : 0, 800);
     go("options", name === "options" || name === "fonts" || (name === "key" && !setupOpen) ? 1 : 0, 900);
@@ -1223,18 +1257,21 @@ function createPhoneUI(engine) {
     [...box.children].forEach((b, n) => { b.ariaPressed = String(n === tone); });
   }
   function setKinds(list, album, fresh) {
-    const old = new Map(kindsOf === album ? kinds.map((k) => [k.key, k]) : []), front = [0, 1].map((c) => inCrate(c)[Math.round(moves["pick" + c].to)]?.key);
+    const old = new Map(kindsOf === album ? kinds.map((k) => [k.key, k]) : []), front = [0, 1].map((c) => frontOf(c)?.key), had = [...sizes];
     const made0 = choices[pick]?.made, made = made0?.split(":")[0], { now, searching } = engine.getRecords(), own = engine.getState().source === "own";
     kinds = list.map((k) => {
       const had = old.get(k.key);
       if (had && had.url === k.url) return Object.assign(had, { use: k.use, name: k.name });
       k.text = phEl("<b class=kind></b>");
       k.text.textContent = k.name;
-      k.text.style.fontSize = `${phKindSize(k.name)}px`;
+      const { size, lines } = phKindSize(k.name);
+      k.text.style.fontSize = `${size}px`;
+      k.text.style.top = `${(149.5 - (lines * size * 1.16) / 2).toFixed(1)}px`;
       return k;
     });
     kindsOf = album;
-    for (const c of [0, 1]) inCrate(c).forEach((k, n) => { k.n = n; });
+    const places = new Map([...old].map(([key, k]) => [key, k.n]));
+    for (const c of [0, 1]) sizes[c] = inCrate(c).length, inCrate(c).forEach((k, n) => { k.n = n; });
     worn = kinds.find((k) => (made ? k.style === made : k.key === "own" || k.key === "real " + now)) || null;
     if (worn?.made) wornTone = +made0.split(":")[1] || 0;
     drawTones();
@@ -1244,7 +1281,14 @@ function createPhoneUI(engine) {
     // The one in front stays there when others are found
     for (const c of [0, 1]) {
       const at = inCrate(c).findIndex((k) => k.key === front[c]);
-      if (fresh || at < 0) jump("pick" + c, worn?.crate === c ? worn.n : 0); else if (moves["pick" + c].to !== at) jump("pick" + c, at);
+      if (fresh || at < 0) { jump("pick" + c, worn?.crate === c ? worn.n : 0); for (const k of inCrate(c)) k.was = null; continue; }
+      if (had[c] === sizes[c] && inCrate(c).every((k) => places.get(k.key) === k.n)) continue;
+      // The numbers change under a finger or a movement, which goes on
+      const m = moves["pick" + c], by = at - Math.round(m.to);
+      m.from += by; m.to += by;
+      if (swipe?.way === "y" && moves.crate.to === c) swipe.from += by, swipe.near += by;
+      for (const k of inCrate(c)) k.was = places.has(k.key) ? { n: places.get(k.key), size: had[c], by } : null;
+      jump("joined", 0); go("joined", 1, 500);
     }
     if (fresh) jump("crate", worn ? worn.crate : inCrate(0).length ? 0 : 1);
     loadNear();
@@ -1255,8 +1299,8 @@ function createPhoneUI(engine) {
   /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
   async function loadNear() {
     if (loading) return;
-    const c = moves.crate.to, near = (c, steps) => { const at = Math.round(moves["pick" + c].to); return steps.map((n) => inCrate(c)[at + n]); };
-    for (const k of kinds) if (k.disc && Math.abs(k.n - Math.round(moves["pick" + k.crate].to)) > FAR) k.disc.width = 0, k.disc = null;
+    const c = moves.crate.to, near = (c, steps) => steps.map((n) => frontOf(c, n));
+    for (const k of kinds) if (k.disc && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) k.disc.width = 0, k.disc = null;
     // In another color the ones on the screen are there at once as small pictures, and then as sharp ones
     const quick = near(c, [0, 1, 2, 3]).find((k) => k?.old && k.disc && !k.rough && !k.failed);
     const k = quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
@@ -1268,7 +1312,7 @@ function createPhoneUI(engine) {
         if (!k.disc) k.since = performance.now();
         Object.assign(k, quick ? { disc, rough: true } : { url, disc, old: false });
         draw();
-        if (wanted === k && !k.old && sheet === "list" && inCrate(moves.crate.to)[Math.round(moves["pick" + moves.crate.to].to)] === k) useKind(k);
+        if (wanted === k && !k.old && sheet === "list" && frontOf(moves.crate.to) === k) useKind(k);
       }
     } catch { k.failed = true; }
     loading = false;
@@ -1284,13 +1328,14 @@ function createPhoneUI(engine) {
     }, 2500);
   }
 
-  /* The finger pulls the one in front down and away, or the last one up again. Sideways it brings the other crate. A tap uses the one
+  /* The finger pulls the one in front down and away, or the last one up again, round and round. Sideways it brings the other crate. A tap uses the one
    * in front, or brings the one behind it. */
   const field = $(".field"), OUT = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 - (1 - u) ** 3);
   let swipe = null; // { x, y, way, from, near, trail }
   const STEP = { y: 170, x: APART }; // px of the design from one to the next
   const unit = () => Math.min(innerWidth / 360, innerHeight / 780), last = (way) => (way === "x" ? 1 : inCrate(moves.crate.to).length - 1), moveOf = (way) => (way === "x" ? "crate" : "pick" + moves.crate.to);
-  const goTo = (way, i) => { go(moveOf(way), Math.max(0, Math.min(last(way), i)), 550, OUT); loadNear(); };
+  const loops = (way) => way === "y" && sizes[moves.crate.to] > 1;
+  const goTo = (way, i) => { go(moveOf(way), loops(way) ? i : Math.max(0, Math.min(last(way), i)), 550, OUT); loadNear(); };
   field.addEventListener("pointerdown", (e) => {
     if (sheet !== "list" || !e.isPrimary) return;
     field.setPointerCapture(e.pointerId);
@@ -1311,7 +1356,7 @@ function createPhoneUI(engine) {
     }
     const at = s.way === "x" ? -e.clientX : e.clientY, start = s.way === "x" ? -s.x : s.y;
     s.trail = [...s.trail, [e.timeStamp, at]].filter(([t]) => e.timeStamp - t < 90);
-    const to = s.from + (at - start) / (STEP[s.way] * unit()), end = Math.max(0, last(s.way)), over = to < 0 ? to : to > end ? to - end : 0;
+    const to = s.from + (at - start) / (STEP[s.way] * unit()), end = Math.max(0, last(s.way)), over = loops(s.way) ? 0 : to < 0 ? to : to > end ? to - end : 0;
     jump(moveOf(s.way), to - 0.75 * over);
   });
   const endSwipe = (e, dropped) => {
@@ -1327,11 +1372,11 @@ function createPhoneUI(engine) {
     if (!dropped) return;
     const front = Math.round(moves[moveOf("y")].to);
     if ((e.clientY - innerHeight / 2) / unit() + 390 < PH_APP.list[1] - 4) return goTo("y", front + 1);
-    useKind(inCrate(moves.crate.to)[front]);
+    useKind(frontOf(moves.crate.to));
   };
   field.addEventListener("pointerup", (e) => endSwipe(e, true));
   field.addEventListener("pointercancel", (e) => endSwipe(e, false));
-  field.addEventListener("click", (e) => { if (e.detail === 0) useKind(inCrate(moves.crate.to)[Math.round(moves[moveOf("y")].to)]); }); // by a screen reader or a keyboard
+  field.addEventListener("click", (e) => { if (e.detail === 0) useKind(frontOf(moves.crate.to)); }); // by a screen reader or a keyboard
   for (const b of all(".which button")) b.addEventListener("click", () => goTo("x", +b.value));
   addEventListener("keydown", (e) => {
     const [way, by] = { ArrowRight: ["x", 1], ArrowLeft: ["x", -1], ArrowDown: ["y", 1], ArrowUp: ["y", -1] }[e.key] || [];
@@ -1352,8 +1397,9 @@ function createPhoneUI(engine) {
     carried = k;
     worn = k;
     wornTone = tone;
-    go("pick" + k.crate, k.n, 800);
+    go("pick" + k.crate, turnTo(k), 800);
     k.use();
+    if (borrowing) setGround();
     closeAll();
     clearTimeout(carrying);
     carrying = setTimeout(putDown, 6000); // whatever happened to it
@@ -1421,6 +1467,7 @@ function createPhoneUI(engine) {
   $(".blocked").addEventListener("click", () => { phone.send("appInfo"); });
   $(".done").addEventListener("click", () => { settings.set("phone-started", "1"); drawSetup(); draw(); });
   for (const b of all(".open")) b.addEventListener("click", () => phone.send("spotify"));
+  $(".enter").addEventListener("click", () => phone.send("spinyl")); // after the fingerprint or the PIN
   for (const a of all(".credit")) a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); phone.send("open", a.dataset.url); });
 
   /* ---- the lock screen under the finger: a tap for the next type, up for the phone's own lock screen ---- */
