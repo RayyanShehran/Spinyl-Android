@@ -24,9 +24,15 @@
     if (changed) tell("onplaypause");
   };
 
+  // After play or pause was asked for, Spotify may first tell of something in between, such as still paused at the new place.
+  // That is believed only if nothing else comes.
+  let asked = null, doubt = 0;
+  const want = (playing) => { clearTimeout(doubt); asked = { playing, until: performance.now() + 1500 }; };
+
   /* state: { title, artist, albumArtist, album, id, art, duration, position, speed, playing }, or null if nothing plays */
   function setState(state) {
     if (!state?.title) {
+      clearTimeout(doubt);
       const had = item;
       item = null;
       now = { ...now, playing: false };
@@ -45,7 +51,13 @@
       artists: state.artist || artist,
     };
     const other = next.uri !== item?.uri, redrawn = next.metadata.image_url !== item?.metadata.image_url;
-    const paused = state.playing !== now.playing;
+    clearTimeout(doubt);
+    if (asked && !other && !!state.playing !== asked.playing && performance.now() < asked.until) {
+      const told = state, at = performance.now();
+      doubt = setTimeout(() => { asked = null; setState({ ...told, position: told.position + (told.playing ? performance.now() - at : 0) }); }, asked.until - at);
+      state = { ...state, playing: asked.playing };
+    } else asked = null;
+    const paused = !!state.playing !== now.playing;
     item = next;
     now = { playing: !!state.playing, position: state.position || 0, at: performance.now(), duration: state.duration || 0, speed: state.speed || 1 };
     if (other || redrawn) tell("songchange");
@@ -92,8 +104,8 @@
       getProgress: progress,
       isPlaying: () => now.playing,
       // Shown at once. Android tells a moment later what really happened.
-      play: () => { send("play"); move(progress(), true); },
-      pause: () => { send("pause"); move(progress(), false); },
+      play: () => { send("play"); want(true); move(progress(), true); },
+      pause: () => { send("pause"); want(false); move(progress(), false); },
       seek: (ms) => { send("seek", Math.round(ms)); move(ms); },
       next: () => send("next"),
       back: () => send("back"),

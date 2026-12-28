@@ -1,0 +1,77 @@
+// The arm, in a browser: node test/arm.mjs
+import { open } from "./page.mjs";
+let bad = 0;
+const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
+const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
+const last = async (o, what) => (await o.sent()).filter((m) => m.what === what).pop();
+const finish = async (o, name) => { ok(name + ": no errors", !o.errors.length, o.errors.join("\n")); await o.browser.close(); };
+
+/* The arm moves with the song and under the finger, on every screen that has it */
+const armAt = (o) => o.ui(() => { const { p } = __realVinyl.ui.getPose(); return p; });
+/* Where the needle is on the screen, and where it would be for another share of the song */
+const needle = (o, p) => o.ui((p) => __realVinyl.ui.getNeedle(p), p);
+async function drag(o, to, hold) {
+  const from = await needle(o), path = Array.from({ length: 12 }, (_, i) => (i + 1) / 12), start = await armAt(o);
+  await o.page.mouse.move(from.x, from.y); await o.page.mouse.down();
+  for (const u of path) { const n = await needle(o, start + (to - start) * u); await o.page.mouse.move(n.x, n.y); }
+  await o.wait(120);
+  const seen = await hold?.();
+  await o.page.mouse.up();
+  return seen;
+}
+async function arm(name, set, viewport) {
+  const o = await open(viewport);
+  try { await steps(o, name, set); } catch (e) { ok(name, false, e.message); }
+  await finish(o, name);
+}
+async function steps(o, name, set) {
+  await o.play("a", { position: 20000 });
+  await o.wait(5000);
+  await set(o);
+  await o.wait(1700);
+  const near = (a, b, by = 0.03) => Math.abs(a - b) < by, now = () => o.ui(() => Spicetify.Player.getProgress() / Spicetify.Player.getDuration());
+  ok(`${name}: the arm is at the song's place`, near(await armAt(o), await now()), `${await armAt(o)} ${await now()}`);
+  await o.play("a", { position: 150000 }); await o.wait(1100);
+  ok(`${name}: and goes along`, near(await armAt(o), 0.75), await armAt(o));
+  await o.play("a", { position: 150000, playing: false }); await o.wait(1100);
+  ok(`${name}: paused it waits beside the record`, near(await armAt(o), -0.22), await armAt(o));
+  await o.play("a", { position: 100000 }); await o.wait(1100);
+  const type = (await mode(o)).type.to, cover = await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"));
+  const held = await drag(o, 0.8, async () => ({ arm: await armAt(o), playing: await o.ui(() => Spicetify.Player.isPlaying()) }));
+  ok(`${name}: the arm follows the finger`, near(held.arm, 0.8) && !held.playing, JSON.stringify(held));
+  ok(`${name}: let go on the record it goes there and plays`, near((await last(o, "seek"))?.value / 200000, 0.8) && (await o.ui(() => Spicetify.Player.isPlaying())), JSON.stringify(await last(o, "seek")));
+  // Spotify tells of a pause at the new place before it plays
+  await o.play("a", { position: 160000, playing: false });
+  const seen = []; for (let i = 0; i < 6; i++) { await o.wait(70); seen.push(await armAt(o)); }
+  ok(`${name}: and stays down`, seen.every((p) => near(p, 0.8)), seen.join());
+  await o.play("a", { position: 160000 });
+  await o.wait(300);
+  await drag(o, 0.3);
+  ok(`${name}: back works too`, near((await last(o, "seek")).value / 200000, 0.3));
+  const seeks = async () => (await o.sent()).filter((m) => m.what === "seek").length, count = await seeks();
+  await o.wait(500);
+  await drag(o, -0.2);
+  ok(`${name}: beside the record it pauses where the song was`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await seeks()) === count && near(await now(), 0.3), await now());
+  await o.play("a", { position: 100000 });
+  await o.wait(1200);
+  await drag(o, 1.6);
+  ok(`${name}: over the label the next song comes`, !!(await last(o, "next")));
+  await o.play("a", { position: 100000 }); await o.wait(1200);
+  await drag(o, -0.75); await o.wait(500);
+  ok(`${name}: pushed away the one before`, !!(await last(o, "back")));
+  ok(`${name}: a drag changes nothing else`, (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover && !(await last(o, "home")));
+  await o.play("a", { position: 100000 }); await o.wait(1300);
+  const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);
+  if ((await mode(o)).mode === "lock") ok(`${name}: a tap goes on to the next type`, (await mode(o)).type.to === (type + 1) % 4);
+  else ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
+}
+const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.page.mouse.click(180, 20), await o.wait(1200); };
+const arms = [
+  ["arm, vinyl", () => {}], ["arm, cover", (o) => o.page.click(".vinyl", { position: { x: 20, y: 200 } })], ["arm, lyrics", (o) => o.page.click(".controls .words")],
+  ...[0, 1, 2, 3].map((i) => [`arm, lock screen ${i + 1}`, locked(i)]), ...[0, 1, 2, 3].map((i) => [`arm, sideways ${i + 1}`, locked(i), { width: 780, height: 360 }]),
+];
+
+const some = arms.filter(([name]) => name.includes(process.argv[2] || ""));
+const few = async () => { while (some.length) { const a = some.shift(); await arm(...a); } };
+await Promise.all([few(), few(), few()]);
+process.exitCode = bad ? 1 : 0;

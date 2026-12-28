@@ -42,10 +42,11 @@ After a change in `engine/` or `web/`, run `python3 web/build.py`. It puts the p
 ```
 python3 web/build.py --check   # the built page is up to date
 node test/app.mjs              # what the app does
+node test/arm.mjs              # the arm: with the song and under the finger, on every screen
 node test/motion.mjs           # every movement, frame by frame
 ```
 
-The two tests need [Playwright](https://playwright.dev) with its Chromium.
+The tests need [Playwright](https://playwright.dev) with its Chromium.
 
 ## What it asks, and whom
 
