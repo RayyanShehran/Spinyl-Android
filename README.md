@@ -1,33 +1,82 @@
 # Spinyl for Android
 
-Shows the real vinyl record of the album you play in Spotify, spinning with the music. This is the phone version of
-[Spinyl](https://github.com/RayyanShehran/Spinyl). Playlists and search stay in Spotify: Spinyl follows what plays there.
+Spinyl shows the real vinyl record of the album you play in Spotify, spinning with the music, in its own app and on the lock screen. You still search and pick music in Spotify, and Spinyl follows what plays there.
 
-- **The app**: the record with its tonearm, and a tap brings the cover. Skip, pause, and drag the line or the tonearm to move through the song. *Vinyl* opens two record crates, one with the real vinyls and one with those made up from the cover: pull the front one down for the next, and tap the one you want, or use your own photo. The made-up ones come in each of the cover's colors. Black pressings are looked for when the crates are opened, and come after those in color.
-- **Lyrics**: a tap turns the page on its side, with the record beside the lines. Scroll them with a finger. A tap on a line jumps there.
-- **The lock screen**: opens when the screen turns off while music plays. Each tap goes to the next of its three types: the record, the record with its cover, and the record very large. The clock looks like Samsung's, and its font can be picked from the ones on the phone. It stays on the one you left. The next song comes in from the right and the one before from the left, with everything changing together. A tap on the tonearm plays or pauses, and it can be dragged here too. The small vinyl at the top right opens the app after the fingerprint or PIN. Swipe up or go back for the phone's own lock screen. Android's status bar stays, so notifications show there and under a pull down from the top, as in any app. Turn the screen off and on to come back.
+This is the phone version of [Spinyl](https://github.com/RayyanShehran/Spinyl) for the Spotify desktop app.
+
+![Four phone screens with Cameron Winter's Heavy Metal, a clear record with blue splatter: the app with its tonearm and buttons, and the three lock screens with the clock on top](docs/screens.webp)
+
+*The app, then the three lock screens, taken from the app's page in a browser. Record photo and cover of Cameron Winter's "Heavy Metal" from the [Cover Art Archive](https://musicbrainz.org/release/779ce930-01bb-4d79-bd4b-a0bea84da781). They belong to their owners.*
 
 ## Install
 
-1. Build it (see below), or take a finished APK, and open it on the phone. It needs Android 12 or later.
-2. Open Spinyl and follow the three steps:
-   - **See what Spotify plays.** Turn on notification access. Android only tells apps with that access what is playing. Spinyl doesn't read notifications. If the switch is greyed out, tap *It's greyed out*, open the menu at the top right and choose *Allow restricted settings*. Android asks for that with every app that doesn't come from a store.
-   - **Show the lock screen.** Allow Spinyl to appear on top of other apps. Without it Android doesn't let the lock screen open by itself.
-   - **Find more records.** Add a free token from your [Discogs settings](https://www.discogs.com/settings/developers). Without one only the Cover Art Archive is searched.
+You need Android 12 or later and the Spotify app. There is no finished download yet, so [build the app](#build) first, then open the APK on the phone.
 
-Your phone's own lock stays as it is: a PIN or fingerprint is still asked for.
+Spinyl asks for three things when you first open it:
+
+1. **See what Spotify plays:** turn on notification access. Android only tells apps with that access what is playing. Spinyl doesn't read your notifications.
+2. **Show the lock screen:** let Spinyl appear on top of other apps. Without it, Android doesn't let the lock screen open by itself.
+3. **Find more records:** add a free token from your [Discogs settings](https://www.discogs.com/settings/developers). You can skip this, but then only the Cover Art Archive is searched and far fewer albums get a real record.
+
+If the switch for notification access is greyed out, tap **It's greyed out**, open the menu at the top right and choose **Allow restricted settings**. Android asks for that with apps that don't come from a store.
+
+Xiaomi, Redmi and POCO phones get one more step, **Allow it on your Xiaomi**: turn on "Show on Lock screen" and "Display pop-up windows while running in the background". Without them the lock screen can't open.
+
+After **Start** you can set the lock screen's clock to look like your phone's own (see [The clock](#the-clock)).
+
+Your phone's own lock stays as it is, and still asks for your PIN or fingerprint.
+
+## Use it
+
+### The app
+
+- **Record:** tap it, or its cover, to go through three views: a big record at the edge of the screen, the whole record in the center, and the record with its album cover. While a new album's record isn't ready, its cover shows alone in the middle.
+- **Tonearm:** tap it to pause or play. Drag it across the record to move through the song, in over the label for the next song, or outward for the previous one.
+- **Previous and next:** skip as fast as you like. Several quick skips make one movement, straight to the last song. Quick taps on the record do the same with its views.
+- **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
+- **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there.
+- **Settings** (top right): the lock screen and its clock, the lyrics layout, the tonearm's color, and whether new records may load on mobile data.
+
+### The lock screen
+
+It opens when the screen turns off while music plays.
+
+- **Record or cover:** tap it to go through the three looks: the record, the record with its cover, and a very large record. Quick taps go straight to the last one, and it stays on the one you left.
+- **Tonearm:** works as in the app, so you can pause and skip from here. Quick skips make one movement here too.
+- **Small record at the top right:** opens the app, after your fingerprint or PIN.
+- **Swipe up or go back** for the phone's own lock screen. Turn the screen off and on to return to Spinyl's.
+- **Notifications:** pull down from the top, as in any app.
+
+### The clock
+
+Open **Settings**, then **Change** next to **Clock on the lock screen**.
+
+- **Size:** drag the corner of the clock.
+- **One line or two:** tap the clock.
+- **Font:** pick one from the row.
+- **Match a screenshot:** choose a screenshot of your phone's own lock screen, and Spinyl sets all three from it. The screenshot stays on the phone.
+
+## If something goes wrong
+
+| Problem | What to do |
+| --- | --- |
+| The lock screen doesn't open | Check that music is playing, that **Lock screen** is on in Spinyl's settings, and that Android lets Spinyl appear on top of other apps. On a Xiaomi, also check the two switches from [Install](#install) |
+| It says nothing is playing | Check that Spinyl still has notification access, then play something in Spotify |
+| Many albums get a made-up record | Add a Discogs token. New albums are also only looked up on Wi-Fi, unless you choose **Any network** in the settings. Another phone's hotspot usually counts as mobile data |
+| It shows the wrong record | Tap **Vinyl** and pick another one, or use your own photo |
+| The new APK won't install | It was probably built on another computer, which signs it with another key. Remove the old app first. Its settings and saved records go with it |
 
 ## Build
 
-You need JDK 17 or later and the Android SDK (platform 36). Android Studio brings both.
+You need JDK 17 or later and the Android SDK (platform 36). [Android Studio](https://developer.android.com/studio) brings both: open this folder in it once, so it sets up the SDK. Then run this in the folder:
 
 ```
 ./gradlew :app:assembleDebug
 ```
 
-The APK is then in `app/build/outputs/apk/debug/`. A debug build is signed with a key of your own computer, so one from another computer has to be removed before yours can be installed.
+In PowerShell, start it with `.\gradlew` instead. The APK is then `app/build/outputs/apk/debug/app-debug.apk`.
 
-## How it is made
+## Change the code
 
 | Folder | What is in it |
 | --- | --- |
@@ -48,10 +97,17 @@ node test/motion.mjs           # every movement, frame by frame, and the screen 
 
 The tests need [Playwright](https://playwright.dev) with its Chromium.
 
-## What it asks, and whom
+## Privacy
 
-The song's artist, album and title go to [Discogs](https://www.discogs.com) and [MusicBrainz](https://musicbrainz.org) with the [Cover Art Archive](https://coverartarchive.org) for the record, and to [LRCLIB](https://lrclib.net) for the lyrics, only when you open them. Nothing else leaves the phone. On mobile data new albums aren't looked for and get a made-up vinyl until the phone is on Wi-Fi, unless you choose *Any network* in the settings. Another phone's hotspot usually counts as mobile data. Vinyls that were found before still show there, and only a Discogs photo that has run out is loaded again. The Discogs token is stored in the app and sent only to Discogs.
+- The artist and album of the song go to [MusicBrainz](https://musicbrainz.org), and to [Discogs](https://www.discogs.com) if you added a token, to find the record. Its photos come from Discogs and the [Cover Art Archive](https://coverartarchive.org).
+- The title, artist, album and length go to [LRCLIB](https://lrclib.net) when you open the lyrics.
+- **Find a photo** opens a Google image search for the album in your browser.
+- The Discogs token is stored in the app and sent only to Discogs.
 
-This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC. Discogs photos may not be used commercially, are not shown when they are more than six hours out of date, and always have a "Data provided by Discogs" link next to them. Spinyl is not affiliated with Spotify.
+## Photos and credits
 
-The fonts are Figtree, Inter and Bevan, under the SIL Open Font License (`web/fonts/`).
+Discogs photos are for non-commercial use only, aren't shown once they are six hours old, and carry a "Data provided by Discogs" link. After that the app loads the same photo again, also on mobile data.
+
+This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC. Spinyl isn't affiliated with Spotify either.
+
+The app's fonts are Figtree, Inter and Bevan. The lock screen's clock has 15 more, with only their digits. All are under the SIL Open Font License, except Roboto Slab, which is under the Apache License 2.0. The license texts are in `web/fonts/`.
