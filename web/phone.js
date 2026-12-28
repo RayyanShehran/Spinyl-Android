@@ -310,7 +310,7 @@ function createPhoneUI(engine) {
   const look = (key, other) => settings.get("phone-" + key) || other;
   jump("vinyl", 0);
   jump("armed", 0);
-  for (const name of ["held", "pick0", "pick1", "crate", "dip", "carried"]) jump(name, 0);
+  for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
   jump("slide", 1);
   jump("way", 1);
   jump("place", 1);
@@ -349,7 +349,7 @@ function createPhoneUI(engine) {
   const APART = 372, BEHIND = 3; // from crate to crate, and how many are seen behind the one in front
   let kinds = []; // the vinyls to choose from, see fillList: each has its `crate` and its number `n` in there
   let worn = null; // the one that is on
-  let carried = null; // the one that was just chosen: its picture stays on the record until the record has it
+  let carried = null; // the one that was just chosen: its picture is on the record, in `before`, until the engine has it
   const inCrate = (c) => kinds.filter((k) => k.crate === c);
   const depth = (k) => k.n - value("pick" + k.crate); // 0 in front, more behind it, less than 0 on the way down
   const aside = (c) => (c - value("crate")) * APART;
@@ -425,7 +425,7 @@ function createPhoneUI(engine) {
     show(nowCover, q.covered > 0 ? 1 : 0);
     place(lone, beside(inside(under), comes), 300);
     show(lone, song ? Math.min(1, (1 - d) * 1.4) * (1 - Math.min(1, q.covered * 3)) * (1 - (q.h || 0)) : 0);
-    drawOthers(q, beside(under, comes));
+    const arriving = drawOthers(q);
     show(lastRec, s < 1 && !leftBare ? 1 : 0);
     show(lastCover, s < 1 && (q.covered > 0 || leftBare) ? 1 : 0);
     if (s < 1) {
@@ -441,7 +441,7 @@ function createPhoneUI(engine) {
     show(world.children[2], mode === "app" ? value("darker") : 0);
     mode === "lock" ? drawLock(q) : drawApp(q);
     drawPlace();
-    const busy = Object.keys(moves).some(running) || lift.time > 0 || (q.h > 0 && player.isPlaying());
+    const busy = Object.keys(moves).some(running) || lift.time > 0 || arriving || (q.h > 0 && player.isPlaying());
     if (!busy) settle(scale * box[2]);
     if (type.time && !running("type")) { type = { ...type, from: type.to, time: 0 }; jump("type", 0); if (type.waiting) { type.waiting--; next(); } }
     if (busy) draw();
@@ -454,19 +454,90 @@ function createPhoneUI(engine) {
     engine.fit(width);
   }
 
-  function drawOthers({ h = 0 }, box) {
-    const turned = `rotate(${engine.getAngle()}deg)`, dim = (el, k) => { $(".dim", el).style.opacity = (0.14 * h * Math.min(BEHIND, Math.max(0, depth(k)))).toFixed(3); };
-    dim(nowRec, inUse());
+  /* The vinyls of the crates are drawn on two canvases, one below the record and one above it. As elements of their own, each with its
+   * turning picture, shadow and shading, they had to be painted anew in every frame. A phone can't keep up with that, and shows black tiles. */
+  const decks = [-1, 1].map((z) => {
+    const el = document.createElement("canvas");
+    el.className = "deck";
+    el.style.zIndex = z;
+    others.append(el);
+    return { el, pen: null, list: [] };
+  });
+  let looks = null; // what all vinyls have in common: { size, shadow, sheen }
+  const across = () => Math.round(PH_APP.list[2] * unit() * devicePixelRatio);
+  function looksOf(size) {
+    if (looks?.size === size) return looks;
+    const k = size / 300, pad = Math.ceil(40 * k), make = (width, draw) => { const c = document.createElement("canvas"); c.width = c.height = width; draw(c.getContext("2d")); return c; };
+    const round = (x, at) => { x.beginPath(); x.arc(at, at, size / 2, 0, 7); };
+    const shadow = make(size + 2 * pad, (x) => {
+      const at = pad + size / 2;
+      for (const [dx, dy, blur, dark] of [[4, 7, 18, 0.42], [0, 0.5, 1, 0.6]]) {
+        Object.assign(x, { shadowColor: `rgb(0 0 0 / ${dark})`, shadowBlur: blur * k, shadowOffsetX: dx * k + 2 * size, shadowOffsetY: dy * k });
+        x.save(); x.translate(-2 * size, 0); round(x, at); x.fill(); x.restore();
+      }
+      x.shadowColor = "transparent";
+      x.globalCompositeOperation = "destination-out";
+      round(x, at); x.fill();
+    });
+    const sheen = make(size, (x) => {
+      const g = x.createConicGradient(-Math.PI * 0.75, size / 2, size / 2);
+      for (const [at, color] of [[0, "255 250 242 / .07"], [0.09, "255 250 242 / 0"], [0.41, "235 242 255 / 0"], [0.5, "235 242 255 / .05"], [0.59, "235 242 255 / 0"], [0.91, "255 250 242 / 0"], [1, "255 250 242 / .07"]]) g.addColorStop(at, `rgb(${color})`);
+      x.fillStyle = g; round(x, size / 2); x.fill();
+    });
+    return (looks = { size, shadow, sheen, pad });
+  }
+  /* A picture cut to the circle, as large as it is on the screen */
+  async function discOf(url) {
+    const img = Object.assign(new Image(), { src: url });
+    await img.decode();
+    const c = document.createElement("canvas"), x = c.getContext("2d"), size = (c.width = c.height = across());
+    x.imageSmoothingQuality = "high";
+    x.beginPath(); x.arc(size / 2, size / 2, size / 2, 0, 7); x.clip();
+    x.drawImage(img, 0, 0, size, size);
+    return c;
+  }
+  function drawOthers({ h = 0 }) {
+    const shade = (k) => 0.14 * h * Math.min(BEHIND, Math.max(0, depth(k))), angle = (engine.getAngle() * Math.PI) / 180;
+    $(".dim", nowRec).style.opacity = shade(inUse()).toFixed(3);
+    for (const deck of decks) deck.list = [];
+    let arriving = false;
     for (const k of kinds) {
-      const seen = k === carried ? 1 - value("carried") : h > 0 && k !== worn ? seenIn(k) : 0;
-      show(k.el, seen);
-      if (!seen) continue;
-      place(k.el, k === carried ? box : centered(pickBox(k, h), true), 300);
+      const front = Math.abs(depth(k)) < 0.5, there = k.disc ? Math.min(1, (clock - k.since) / 250) : 0;
+      const seen = h > 0 && k !== worn ? seenIn(k) * (front ? 1 : there) : 0;
+      if (seen <= 0.004) continue;
+      arriving ||= there > 0 && there < 1;
       // The one that is on has 0. Those before it are above, and those behind it below.
-      k.el.style.zIndex = k === carried ? 1 : inUse().n - k.n >= 0 && inUse().crate === k.crate ? Math.ceil(inUse().n - k.n) : -1 - k.n;
-      k.picture.style.transform = turned;
-      dim(k.el, k);
+      const z = inUse().n - k.n >= 0 && inUse().crate === k.crate ? Math.ceil(inUse().n - k.n) : -1 - k.n;
+      decks[+(z > 0)].list.push({ k, z, seen, there, box: centered(pickBox(k, h), true) });
     }
+    const px = unit() * devicePixelRatio, [wide, high] = [innerWidth, innerHeight].map((n) => Math.round(n * devicePixelRatio));
+    for (const deck of decks) {
+      const { el, list } = deck;
+      show(el, list.length ? 1 : 0);
+      if (!list.length) { if (h <= 0 && el.width > 1) el.width = el.height = 1; continue; }
+      if (el.width !== wide || el.height !== high) {
+        el.width = wide; el.height = high;
+        el.style.cssText += `;left:${-wide / px / 2}px;top:${-high / px / 2}px;width:${wide / px}px;height:${high / px}px`;
+      }
+      const pen = (deck.pen ||= el.getContext("2d")), { shadow, sheen, size, pad } = looksOf(across());
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      pen.clearRect(0, 0, wide, high);
+      for (const { k, seen, there, box: [x, y, s] } of list.sort((a, b) => a.z - b.z)) {
+        const half = size / 2, all = (s * px) / size, dark = shade(k);
+        pen.setTransform(all, 0, 0, all, wide / 2 + (x + s / 2) * px, high / 2 + (y + s / 2) * px);
+        pen.globalAlpha = seen;
+        pen.drawImage(shadow, -half - pad, -half - pad);
+        const round = (alpha) => { pen.globalAlpha = seen * alpha; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.fill(); };
+        if (there < 1) round(0.25 * (1 - there)); // still on its way
+        if (k.disc) {
+          pen.globalAlpha = seen * there;
+          pen.rotate(angle); pen.drawImage(k.disc, -half, -half, size, size); pen.rotate(-angle);
+          pen.drawImage(sheen, -half, -half);
+        }
+        if (dark > 0) round(dark);
+      }
+    }
+    return arriving;
   }
   function drawApp({ r = 0, h = 0, set = 0 }) {
     const upright = 1 - PH_EASE(r / 0.4), key = value("key"), fonts = value("fonts"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
@@ -482,7 +553,7 @@ function createPhoneUI(engine) {
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
     show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * phMix(here, near, h) : 0);
-    all(".crate", app).forEach((el, c) => { show(el, h > 0 && close(c) ? 1 : 0); el.style.transform = `translate(${aside(c).toFixed(2)}px,${(320 * (1 - h)).toFixed(2)}px)`; });
+    all(".crate", app).forEach((el, c) => { show(el, h > 0 ? 1 : 0); el.style.transform = `translate(${aside(c).toFixed(2)}px,${(320 * (1 - h)).toFixed(2)}px)`; });
     if (h > 0) {
       for (const k of kinds) {
         const d = depth(k);
@@ -545,6 +616,7 @@ function createPhoneUI(engine) {
     jump("type", 0);
     go("type", 1, 900);
     type = { ...type, from: type.to, to: i, time: 900 };
+    settings.set("phone-type", String(i));
     tellScreen();
   }
   // Samsung draws the notification icons in its own status bar, so that one shows on type 4
@@ -739,7 +811,8 @@ function createPhoneUI(engine) {
     if (sliding()) return void (leaving = setTimeout(() => slide(false), 100)); // skipped twice: one after the other
     leftBare = moves.vinyl.to === 0;
     lastCanvas.width = lastCanvas.height = engine.element.width;
-    lastCanvas.getContext("2d").drawImage(engine.element, 0, 0);
+    lastCanvas.getContext("2d").drawImage(carried ? before : engine.element, 0, 0, lastCanvas.width, lastCanvas.width);
+    if (carried) (carried = null), jump("photo", 1);
     [lastAngle, lastTurns, lastSince] = [engine.getAngle(), player.isPlaying(), performance.now()];
     lastCover.src = nowCover.dataset.src || "";
     albumShown = song.album;
@@ -786,7 +859,7 @@ function createPhoneUI(engine) {
     if (engine.element.dataset.photo !== photoSeen) {
       photoSeen = engine.element.dataset.photo;
       // Another vinyl of the same album fades in over the last one. That one was copied when it was painted.
-      if (carried) jump("photo", 1), setTimeout(putDown, 60);
+      if (carried) setTimeout(putDown, 60);
       else if (here && moves.vinyl.to === 1 && !running("slide") && before.width > 1) jump("photo", 0), go("photo", 1, 400);
       else jump("photo", 1);
       clearTimeout(copying);
@@ -795,18 +868,18 @@ function createPhoneUI(engine) {
     if (here && !leaving && albumShown === song?.album) {
       if (moves.vinyl.to !== 1) go("vinyl", 1, 700), borrows && setGround();
       else if (borrows) borrows = false, setTimeout(() => setGround(), 950); // of the song that is there by then
-    } else if (state.onDisc === "none" && moves.vinyl.to === 1) go("vinyl", 0, 500);
+    } else if (state.onDisc === "none" && moves.vinyl.to === 1 && !carried) go("vinyl", 0, 500);
     // The last album's record may still be known here after it left the screen
     root.classList.toggle("discogs", state.onDisc === "discogs" && (!state.late || albumShown !== song?.album));
     for (const a of all(".credit")) a.dataset.url = state.discogsUrl;
     $(".token").textContent = state.hasToken ? "Change Discogs token" : "Add Discogs token";
-    if (sheet === "list") fillList();
+    if (sheet === "list") fillList(); else fillAhead();
     drawSetup();
     draw();
   }
   let copying = 0;
   function copy() {
-    if (running("photo")) return void (copying = setTimeout(copy, 100));
+    if (carried || running("photo")) return void (copying = setTimeout(copy, 100));
     before.width = before.height = engine.element.width;
     before.getContext("2d").drawImage(engine.element, 0, 0);
   }
@@ -941,13 +1014,13 @@ function createPhoneUI(engine) {
   $(".mine").addEventListener("click", () => { if (engine.getState().source !== "own") return photo.click(); closeAll(); engine.removeOwnPhoto(); });
   let listOf = "", kindsOf = "";
   const kindOfVinyl = (key, name, sub, more) => ({ key, name, sub, ...more });
-  async function fillList(fresh) {
+  async function fillList(fresh, ahead) {
     const { records, now, searching } = engine.getRecords(), state = engine.getState(), album = song?.album, own = state.source === "own";
     const key = [album, now, choices[pick]?.made, state.source, searching, ...records.map((r) => r.key + r.url.length)].join("|");
     if (key === listOf && !fresh) return;
     listOf = key;
     $(".mine").innerHTML = own ? phIcon("close", 22) + "Remove photo" : phIcon("photo", 22) + "My photo";
-    if (fresh && away && state.note) phone.onNote(state.note); // why a real one can't be shown right now
+    if (fresh && !ahead && away && state.note) phone.onNote(state.note); // why a real one can't be shown right now
     const list = own
       ? [kindOfVinyl("own", "Your photo", "Added by you", { crate: 0, url: choices[pick].url })]
       : records.map((r) => {
@@ -967,8 +1040,6 @@ function createPhoneUI(engine) {
     kinds = list.map((k) => {
       const had = old.get(k.key);
       if (had && had.url === k.url) return Object.assign(had, { use: k.use, name: k.name });
-      k.el = phEl("<div class=rec><div class=disc><img alt=''><div class=sheen></div></div><div class=dim></div></div>");
-      k.picture = $("img", k.el);
       k.text = phEl("<div class=kind><b class=big><span></span></b><div class=about><span></span><span></span></div></div>");
       writeBig($(".big span", k.text), k.name);
       return k;
@@ -977,7 +1048,6 @@ function createPhoneUI(engine) {
     for (const c of [0, 1]) inCrate(c).forEach((k, n) => { k.n = n; });
     worn = kinds.find((k) => (made ? k.style === made : k.key === "own" || k.key === "real " + now)) || null;
     for (const k of kinds) [`${k.sub}${k === worn ? " • In use" : ""}`, `${k.n + 1} of ${inCrate(k.crate).length}`].forEach((t, i) => { all(".about span", k.text)[i].textContent = t; });
-    others.replaceChildren(...kinds.map((k) => k.el));
     $(".kinds").replaceChildren(...kinds.map((k) => k.text));
     [searching ? "Looking for real vinyls…" : maySearch() || !navigator.onLine ? "No real vinyl found for this album" : "Real vinyls of new albums load on Wi-Fi",
       own ? "Remove your photo to choose one of these" : "Making them up from the cover…"].forEach((t, c) => { all(".nothing")[c].textContent = t; });
@@ -990,21 +1060,33 @@ function createPhoneUI(engine) {
     loadNear();
     draw();
   }
-  let loading = null;
-  /* The ones on the screen get their pictures, one after the other, then the next ones and the front of the other crate */
+  let loading = false;
+  const FAR = 6; // the pictures of those further away are given back
+  /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
   async function loadNear() {
     if (loading) return;
-    const c = moves.crate.to, at = Math.round(value("pick" + c)), other = inCrate(1 - c)[Math.round(value("pick" + (1 - c)))];
-    const k = [...[0, 1, 2, 3, 4, -1].map((n) => inCrate(c)[at + n]), other].find((k) => k && !k.picture.src && !k.failed);
+    const c = moves.crate.to, near = (c, steps) => { const at = Math.round(moves["pick" + c].to); return steps.map((n) => inCrate(c)[at + n]); };
+    for (const k of kinds) if (k.disc && Math.abs(k.n - Math.round(moves["pick" + k.crate].to)) > FAR) k.disc.width = 0, k.disc = null;
+    const k = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && !k.disc && !k.failed);
     if (!k) return;
-    loading = k;
+    loading = true;
     try {
-      const url = k.url || (await k.press());
-      await Object.assign(new Image(), { src: url }).decode();
-      k.picture.src = url;
+      k.url ||= await k.press();
+      k.disc = await discOf(k.url);
+      k.since = performance.now();
+      draw();
     } catch { k.failed = true; }
-    loading = null;
+    loading = false;
     loadNear();
+  }
+  /* The crates are filled a moment after the vinyl is there, so they are ready when they are opened. On mobile data only then. */
+  let filling = 0;
+  function fillAhead() {
+    clearTimeout(filling);
+    filling = setTimeout(() => {
+      if (document.hidden || mode !== "app" || sheet || lyricsOn || setupOpen || !song || kindsOf === song.album || moves.vinyl.to !== 1 || (phone.wifi === false && look("search", "wifi") !== "any")) return;
+      fillList(true, true);
+    }, 2500);
   }
 
   /* The finger pulls the one in front down into the crate, or the last one up again. Sideways it brings the other crate. A tap uses the one
@@ -1065,23 +1147,26 @@ function createPhoneUI(engine) {
   function useKind(k) {
     if (!k) return;
     if (k === worn || !k.use) return closeAll();
-    if (!k.picture.src) return; // still being made
-    clearTimeout(carrying);
-    jump("carried", 0);
+    if (!k.disc) return; // still being made
+    // From here on it is the record itself, so it goes under the arm and the cover like any other
+    before.width = before.height = k.disc.width;
+    before.getContext("2d").drawImage(k.disc, 0, 0);
+    jump("photo", 0);
+    if (moves.vinyl.to !== 1) jump("vinyl", 1);
     carried = k;
     worn = k;
     go("pick" + k.crate, k.n, 800);
     k.use();
     closeAll();
-    carrying = setTimeout(putDown, 6000, true); // whatever happened to it
+    clearTimeout(carrying);
+    carrying = setTimeout(putDown, 6000); // whatever happened to it
   }
-  /* The record has the chosen picture now, so its stand-in can go */
+  /* The engine has the chosen picture now */
   function putDown() {
     if (!carried) return;
     clearTimeout(carrying);
-    if (running("list")) return void (carrying = setTimeout(putDown, 100));
-    go("carried", 1, 250);
-    carrying = setTimeout(() => { carried = null; draw(); }, 400);
+    carried = null;
+    go("photo", 1, 250);
   }
   // The engine only lists the made-up ones next to a real one if that doesn't suit the cover
   async function wearMade(made) {
@@ -1229,14 +1314,14 @@ function createPhoneUI(engine) {
       drawClock();
       draw();
     },
-    /* The page is in the app or over the lock screen. A new lock screen starts with the first type. */
+    /* The page is in the app or over the lock screen. The lock screen is as it was left, also after the phone was unlocked. */
     setMode(now, fresh) {
-      if (now === "lock" && (fresh || mode !== "lock")) (type = { from: 0, to: 0, time: 0, waiting: 0 }), jump("type", 0), pull(0);
+      if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0, waiting: 0 }; jump("type", 0); pull(0); }
       if (now !== mode) {
         pull(0);
         closeAll();
         for (const name of ["list", "options", "fonts", "key", "lyrics"]) jump(name, 0);
-        carried = null;
+        if (carried) (carried = null), jump("photo", 1);
         lyricsOn = false;
       }
       mode = now;
@@ -1247,9 +1332,8 @@ function createPhoneUI(engine) {
     },
     /* The unlock screen was closed again */
     stayed: () => pull(0, 220),
-    /* The Back key. false: Android does what it always does. */
+    /* The Back key. false: Android leaves the app, or goes from the lock screen to the home screen. */
     back() {
-      if (mode === "lock") return type.to > 0 && to(type.to - 1), true;
       if (sheet) return goBack(), true;
       if (lyricsOn) return setLyrics(false), true;
       return false;

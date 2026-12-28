@@ -61,7 +61,8 @@ class LockActivity : HostActivity() {
         finishAndRemoveTask()
     }
     override fun leave(then: (HostActivity) -> Unit) = unlock { then(this) }
-    override fun goBack() {} // it stays, like any lock screen
+    /** To the home screen, after Android has unlocked the phone. If it isn't unlocked, this screen stays. */
+    override fun goBack() = leave { it.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     companion object {
         @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy

@@ -51,7 +51,6 @@ async function lock(viewport, name) {
   await o.wait(1500);
   for (const i of [1, 2, 3]) await during(o, `${name}: type ${i} to ${(i % 3) + 1}`, tap);
   await during(o, `${name}: three quick taps`, async () => { await tap(); await o.wait(150); await tap(); await o.wait(150); await tap(); }, 3600);
-  await during(o, `${name}: Back`, () => o.ui(() => Phone.back()));
   await during(o, `${name}: next song, same album`, () => o.play("a2", { position: 0 }));
   await o.wait(2500);
   for (const [i, song] of [[2, "b"], [1, "a"]]) {

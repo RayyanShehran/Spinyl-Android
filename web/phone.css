@@ -94,10 +94,9 @@ svg .f { fill: currentColor; stroke: none; }
 .others { width: 0; height: 0; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
 .world > :is(.bgs, .shade, .darker) { z-index: -99; }
-.others .rec { position: absolute; left: 0; top: 0; }
-.disc > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
-.disc > img:not([src]) { visibility: hidden; }
-.others .disc { background: rgb(0 0 0 / .25); }
+.deck { position: absolute; visibility: hidden; pointer-events: none; }
+/* Moved or faded as finished pictures, not painted anew in each frame */
+.rec > .dim, .before, .main, .soft, .pick, .options, .fonts, .crate, .kind { will-change: transform, opacity; }
 .page { position: absolute; inset: 0; visibility: hidden; }
 .page > * { position: absolute; }
 .page h2 { left: 20px; top: 46px; font-size: 16px; line-height: 26px; font-weight: 700; }

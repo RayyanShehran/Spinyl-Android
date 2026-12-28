@@ -76,14 +76,18 @@ async function controls() {
   ok("a pull up brings the last one back", (await kind())[2] === second[2], String(await kind()));
   await swipe(-230, 5);
   ok("sideways is the crate with only made-up ones", (await lit()) === "Made up" && (await o.ui(() => [...document.querySelectorAll(".kind")].map((k) => k.querySelector(".about span").textContent)).then((all) => all.length > 9)) && (await kind())[1] === "Made up from the cover" && /^1 of 9$/.test((await kind())[2]), String(await kind()));
+  ok("Back closes the crates", (await o.ui(() => Phone.back())) === true && (await mode(o)).sheet === null);
+  await o.wait(1200); await o.page.click(".choose"); await o.wait(1200);
   await o.page.click(".pick .close"); await o.wait(1200);
   ok("the cross changes nothing", (await mode(o)).sheet === null && (await photo()) === was && (await visible(o, ".controls")) && (await visible(o, ".arm")));
   await o.page.click(".choose"); await o.wait(1200);
   ok("and it starts with the one in use again", (await kind())[0] === first[0]);
   await swipe(0, 120);
-  await o.page.mouse.click(180, 330); await o.wait(1800);
+  await o.page.mouse.click(180, 330); await o.wait(500);
+  ok("on its way it is the record itself, under the arm and the cover", await o.ui(() => { const b = document.querySelector(".rec.now .before"), d = [...document.querySelectorAll(".deck")]; return b.width > 100 && +d[1].style.opacity === 0 && [...document.querySelector(".world").children].indexOf(document.querySelector(".arm")) > [...document.querySelector(".world").children].indexOf(document.querySelector(".rec.now")); }));
+  await o.wait(1300);
   ok("a tap on the vinyl uses it and goes back", (await mode(o)).sheet === null && (await photo()) !== was && (await visible(o, ".controls")));
-  ok("its stand-in is gone", !(await visible(o, ".others .rec")));
+  ok("its stand-in is gone", !(await visible(o, ".deck")));
   await o.page.click(".choose"); await o.wait(1200);
   ok("it is in use now", (await kind())[0] === second[0] && (await kind())[1] === "Real • In use", String(await kind()));
   await o.page.click(".which button[value='1']"); await o.wait(900);
@@ -144,6 +148,9 @@ async function controls() {
   await o.wait(1300);
   ok("the lyrics are turned and keep the screen on", await o.ui(() => { const s = sent.filter((m) => m.what === "screen").pop().value; return s.turned && s.awake; }));
   await o.ui(() => Phone.tilt(true)); await o.wait(900); await shot(o, "lyrics-flipped");
+  ok("Back closes the lyrics", (await o.ui(() => Phone.back())) === true); await o.wait(1300);
+  ok("and they are gone", !(await visible(o, ".lyr")) && (await visible(o, ".controls")));
+  await o.page.click(".controls .words"); await o.wait(1300);
   await o.ui(() => localStorage.setItem("real-vinyl:phone-lyrics", "whole"));
   await o.page.click(".lyr .words .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
@@ -157,6 +164,13 @@ async function lock(viewport, name) {
   const types = [];
   for (let i = 0; i < 3; i++) { types.push((await mode(o)).type.to); await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); }
   ok(`${name}: taps go 1, 2, 3 and around`, types.join() === "0,1,2" && (await mode(o)).type.to === 0, types.join());
+  await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100);
+  await o.ui(() => Phone.setMode("lock", true)); await o.wait(200);
+  ok(`${name}: with the screen off and on it is the same one`, (await mode(o)).type.to === 1);
+  await o.ui(() => { Phone.setMode("app", false); Phone.setMode("lock", true); }); await o.wait(200);
+  ok(`${name}: also after the phone was unlocked`, (await mode(o)).type.to === 1);
+  ok(`${name}: Back is Android's, to the home screen`, (await o.ui(() => Phone.back())) === false && (await mode(o)).type.to === 1);
+  for (let i = 0; i < 2; i++) await o.page.mouse.click(viewport.width / 2, 20), await o.wait(1100);
   for (const z of [0, 2]) for (let i = 0; i < 3; i++) {
     await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);
     await o.page.mouse.click(viewport.width / 2, 20); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
