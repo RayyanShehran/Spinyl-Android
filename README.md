@@ -42,8 +42,8 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 - **Tonearm:** tap it to pause or play. Drag it across the record to move through the song, in over the label for the next song, or outward for the previous one.
 - **Previous and next:** skip as fast as you like. Several quick skips make one movement, straight to the last song. Quick taps on the record do the same with its views.
 - **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
-- **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there.
-- **Settings** (top right): the lock screen and its clock, the lyrics layout, the tonearm's color, and whether new records may load on mobile data.
+- **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there. Tap the record to switch between a big record and the whole one.
+- **Settings** (top right): the lock screen and its clock, the tonearm's color, and whether new records may load on mobile data.
 
 ### The lock screen
 
@@ -57,7 +57,7 @@ It opens when the screen turns off while music plays.
 
 ### The clock
 
-Open **Settings**, then **Change** next to **Clock on the lock screen**.
+Open **Settings** and tap the clock next to **Clock on the lock screen**.
 
 - **Size:** drag the corner of the clock.
 - **One line or two:** tap the clock.
