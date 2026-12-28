@@ -84,7 +84,7 @@ class NowPlaying : NotificationListenerService() {
         changed()
     }
 
-    private val playing get() = controller?.playbackState?.let { it.state == PlaybackState.STATE_PLAYING || it.state == PlaybackState.STATE_BUFFERING } == true
+    private val playing get() = controller?.playbackState?.let { it.state in ON } == true
 
     /** Reads the song on the worker, as its cover has to be saved as a file for the page. */
     private var shownTitle: String? = null
@@ -96,9 +96,8 @@ class NowPlaying : NotificationListenerService() {
         val now = controller
         background.removeCallbacksAndMessages(null)
         val metadata = now?.metadata
-        // The cover comes a moment after a new song's name. Until then there is none, or Spotify's icon for a missing one.
-        val waits = metadata != null && metadata.getString(MediaMetadata.METADATA_KEY_TITLE) != shownTitle && cover(metadata) == null
-        background.postDelayed({ tell(now, metadata) }, if (waits) 1200 else 0)
+        // The cover comes a moment after a new song's name. Until then there is none, or Spotify's icon for a missing one. The page waits for it.
+        background.post { tell(now, metadata) }
     }
 
     private fun tell(from: MediaController?, metadata: MediaMetadata?) {
@@ -132,6 +131,7 @@ class NowPlaying : NotificationListenerService() {
         val on = state.state == PlaybackState.STATE_PLAYING
         val gone = if (on) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0
         return song.put("position", (state.position + gone).coerceAtLeast(0)).put("speed", if (state.playbackSpeed > 0) state.playbackSpeed.toDouble() else 1.0).put("playing", playing)
+            .put("age", SystemClock.elapsedRealtime() - state.lastPositionUpdateTime)
     }
 
     private fun cover(m: MediaMetadata?): Bitmap? = (m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.takeUnless { isPlaceholder(it) }
@@ -189,6 +189,8 @@ class NowPlaying : NotificationListenerService() {
 
     companion object {
         private var running: NowPlaying? = null
+        /** On its way to another song, Spotify is still playing */
+        private val ON = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
         val isRunning get() = running != null
         val state get() = running?.state()
 

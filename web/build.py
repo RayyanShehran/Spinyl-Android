@@ -37,7 +37,7 @@ js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => V
 js = swap(js, 'const MEANWHILE = 5000;', 'const MEANWHILE = 2000;')
 js = swap(js, 'setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);', '''setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);
       // Making one takes a worker a while, so that starts before it is wanted
-      setTimeout(async () => { if (found || !alive() || await load("design:" + s.id)) return; const o = (await designsFor(s).catch(() => null))?.[0]; if (o && !o.url && !found && alive()) { const made = o.press(); o.press = () => made; made.catch(() => {}); } }, MEANWHILE - 1000);''')
+      setTimeout(async () => { if (found || !alive() || await load("design:" + s.id)) return; const o = (await designsFor(s).catch(() => null))?.[0]; if (o && !o.url && !found && alive()) { const made = o.press(); o.press = () => made; made.catch(() => {}); } }, MEANWHILE - 1500); // and before the last vinyl leaves, as the cover is read on the way''')
 js = swap(js, 'if (off) { await Promise.race(', 'if (off) { foundAt = Date.now(); await showMade(s, alive, first); if (!alive()) return; await Promise.race(')
 js = swap(js, 'if (first) { choices = first; pick = 0; foundAt = Date.now(); off ? await showMade(s, alive, first) : showChoice(); if (!alive()) return; q.tell(); }', 'if (first) { if (!off) { choices = first; pick = 0; foundAt = Date.now(); showChoice(); } q.tell(); }')
 # Android hands over the covers itself, and that doesn't have to work in a worker. There it could fail only after a long wait.
@@ -55,6 +55,25 @@ js = swap(js, 'document.addEventListener("visibilitychange", wake);', '''documen
     disc.style.transform = `rotate(${ang}deg)`;
   });''')
 js = swap(js, 'if (ui.isShown() && !inHand) {', 'if (ui.isShown() && !inHand && !document.hidden) {')
+# The vinyls of the last albums stay in memory, so going back to one takes no loading at all.
+js = swap(js, 'if (mine === job && c === choices[pick]) { paint(i); onDisc = c; discOf = song.id; text(); } else giveBack(i); }', '''if (mine === job && c === choices[pick]) { const id = song.id; createImageBitmap(i).then(picture => shelve(id, { c, picture }), () => {}); paint(i); onDisc = c; discOf = id; text(); } else giveBack(i); }
+  const shelf = new Map(); // album -> { c: the choice, picture, choices, foundAt, whole: there is nothing more to look for }
+  function shelve(id, one) {
+    const had = shelf.get(id); had?.picture.close(); shelf.delete(id); shelf.set(id, { ...had, ...one, whole: false });
+    if (shelf.size > 5) { const [old, o] = shelf.entries().next().value; o.picture.close(); shelf.delete(old); }
+  }
+  // Leaves out photos from Discogs that are too old to be shown
+  async function unshelve(s, alive) {
+    const o = shelf.get(s.id); if (!o?.choices || (!o.c.made && !o.c.own && !o.c.archive && !(age(o.c) < SIX_HOURS))) return false;
+    const picture = await createImageBitmap(o.picture).catch(() => null); if (!picture) return false;
+    if (!alive()) return giveBack(picture), true;
+    choices = o.choices; pick = Math.max(0, choices.indexOf(o.c)); foundAt = o.foundAt; note = "";
+    if (late()) await ui.putAway(); if (!alive()) return giveBack(picture), true;
+    shelf.delete(s.id); shelf.set(s.id, o); paint(picture); onDisc = o.c; discOf = s.id; text(); const n = await noted(keptAs(s.id)), whole = o.whole && !(n && stale(n, n.n)); if (whole) lookAhead(); return whole;
+  }''')
+js = swap(js, 'if (s.id !== song?.id || !force) countPlay(s);', '''const left = song && shelf.get(song.id); if (left?.c === choices[pick] && left) Object.assign(left, { choices, foundAt, whole: !searches.has(song.id) && !away });
+    if (force) { shelf.get(s.id)?.picture.close(); shelf.delete(s.id); }
+    if (s.id !== song?.id || !force) countPlay(s);''')
 # Android may tell the cover a moment after the song. A vinyl can only be designed, and a real one in its colors be found, once it is there.
 js = swap(js, 'if (designed?.id === song.id) return designed.designs;', 'if (designed?.id === song.id) return designed.designs;\n    await artOf(song); if (designed?.id === song.id) return designed.designs;')
 js = swap(js, 'showNone("Looking for the real record…");\n', 'showNone("Looking for the real record…"); await artOf(s); if (!alive()) return;\n')
@@ -84,7 +103,7 @@ js = swap(js, 'let blanks = 0, lastLog = null;', '''async function artOf(s) {
     ls.set("phone-covers", "1");
   }
   let blanks = 0, lastLog = null;''')
-js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;', 'await (withoutIcons ||= dropPlaceholders().catch(() => {})); const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;')
+js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;', 'await (withoutIcons ||= dropPlaceholders().catch(() => {})); if (!force && await unshelve(s, alive)) return; if (!alive()) return; const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;')
 # The crates have made the picture of a design already when it is chosen, so it isn't made once more
 js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
 js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
@@ -117,7 +136,7 @@ js = swap(js, '// The other records of an album, once someone wants to see them'
     } catch {} finally { blackOf = ""; text(); }
   }
   // The other records of an album, once someone wants to see them''')
-js = swap(js, 'getRecords: () => (fill(), {', 'findBlack, getRecords: () => (fill(), {')
+js = swap(js, 'getRecords: () => (fill(), {', 'findBlack, isSaved: async id => !!(await noted(keptAs(id)))?.n, getRecords: () => (fill(), {')
 js = swap(js, 'name: (o.name || (o.dark ? "Black" : "Other pressing")) +', 'name: (o.dark && !/black/i.test(o.name || "") ? ["Black", o.name].filter(Boolean).join(", ") : o.name || "Other pressing") +')
 js = swap(js, 'searching: filling > 0 || (!!song && searches.has(song.id)) }),', 'searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)) }),')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])

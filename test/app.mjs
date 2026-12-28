@@ -232,7 +232,7 @@ async function slow() {
   await o.wait(1200);
   await shot(o, "no-lyrics");
   await o.play(null);
-  await o.wait(1500);
+  await o.wait(2300);
   ok("Spotify gone: nothing is playing", (await visible(o, ".empty")) && !(await visible(o, ".lyr")), JSON.stringify(await mode(o)));
   await shot(o, "spotify-gone");
   await finish(o, "slow");
@@ -249,7 +249,7 @@ async function nothing() {
   });
   const turned = () => o.ui(() => __realVinyl.ui.engine.getAngle());
   await o.play("a"); await o.wait(4500);
-  await o.play(null); await o.wait(1200);
+  await o.play(null); await o.wait(2000);
   ok("the last vinyl stays, clear of the words", (await visible(o, ".rec.now")) && !(await over()), await over());
   await o.wait(3500); const was = await turned(); await o.wait(400);
   ok("and comes to a stop", (await turned()) === was);
@@ -258,11 +258,11 @@ async function nothing() {
   await o.page.click(".empty .open");
   ok("the button opens Spotify", !!(await last(o, "spotify")));
   await o.play("a"); await o.wait(1200); await o.page.mouse.click(150, 270); await o.wait(1300);
-  await o.play(null); await o.wait(1200);
+  await o.play(null); await o.wait(2000);
   ok("the same with its cover", (await visible(o, ".cover.now")) && !(await over()), await over());
   await shot(o, "nothing-cover");
   await o.play("a"); await o.wait(900); await o.page.click(".choose"); await o.wait(1200);
-  await o.play(null); await o.wait(1300);
+  await o.play(null); await o.wait(2100);
   ok("it closes the crates first", (await mode(o)).sheet === null && !(await visible(o, ".pick")) && !(await over()), await over());
   await o.ui(() => Phone.onNote("The photo of the real record can't be shown right now, so this one is made up from the cover.")); await o.wait(500);
   await shot(o, "note");
@@ -311,7 +311,7 @@ async function names() {
     if (covered) await o.page.click(".vinyl"), await o.wait(1200);
     for (const [i, title] of titles.entries()) {
       await o.play("a", { title, album, id: "" });
-      await o.wait(950);
+      await o.wait(1100);
       const r = await o.ui(() => {
         const box = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
         const big = document.querySelector(".big"), name = big.lastElementChild, text = box(name), size = parseFloat(getComputedStyle(name).fontSize);

@@ -34,11 +34,13 @@ svg .f { fill: currentColor; stroke: none; }
 .darker { left: -600px !important; top: -600px !important; width: 1200px; height: 1200px; background: #000; }
 .side .shade { background: linear-gradient(transparent 50%, rgb(0 0 0 / .4) 65%); }
 .rec, .arm { width: 300px; height: 300px; transform-origin: 0 0; }
+.arm { width: 480px; height: 480px; } /* as large as it gets, so it stays sharp */
 .rec { will-change: transform, opacity; }
 .arm { pointer-events: none; }
 .arm img { position: absolute; max-width: none; }
 .disc, .disc > canvas, .sheen { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
-.disc { box-shadow: 0 .5px 1px rgb(0 0 0 / .6), 4px 7px 18px rgb(0 0 0 / .42); }
+.disc::before { content: ""; position: absolute; inset: 0; border-radius: 50%; will-change: transform; box-shadow: 0 .5px 1px rgb(0 0 0 / .6), 4px 7px 18px rgb(0 0 0 / .42); }
+.disc > canvas { border-radius: 0; } /* round already, and cut out again it had to be painted while it turns */
 .sheen { background: conic-gradient(from -45deg, rgb(255 250 242 / .07), transparent 9%, transparent 41%, rgb(235 242 255 / .05) 50%, transparent 59%, transparent 91%, rgb(255 250 242 / .07)); }
 .cover { width: 300px; height: 300px; transform-origin: 0 0; border-radius: 3px; object-fit: cover; background: #333; box-shadow: 0 0 18px rgb(0 0 0 / .5), 3px 8px 22px rgb(0 0 0 / .35); }
 
@@ -95,8 +97,10 @@ svg .f { fill: currentColor; stroke: none; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
 .world > :is(.bgs, .shade, .darker) { z-index: -99; }
 .deck { position: absolute; visibility: hidden; pointer-events: none; }
-/* Moved or faded as finished pictures, not painted anew in each frame */
-.rec > .dim, .before, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
+/* Moved or faded as finished pictures, not painted anew in each frame. The cover, the arm and the text were one picture as large as the
+ * screen, painted again for every step of the arm. A phone was late with that, and all of them were gone for a frame. */
+.cover, .arm, .arm img:nth-child(n + 4) { will-change: transform, opacity; }
+.rec > .dim, .before, .rec.last canvas, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
 .page { position: absolute; inset: 0; visibility: hidden; }
 .page > * { position: absolute; }
 .page h2 { left: 20px; top: 46px; font-size: 16px; line-height: 26px; font-weight: 700; }

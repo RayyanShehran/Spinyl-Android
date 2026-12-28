@@ -30,8 +30,55 @@
   let asked = null, doubt = 0;
   const want = (playing) => { clearTimeout(doubt); asked = { playing, until: performance.now() + 1500 }; };
 
-  /* state: { title, artist, albumArtist, album, id, art, duration, position, speed, playing }, or null if nothing plays */
+  /* Spotify tells of a new song in pieces: the last one jumps to its start or pauses, then nothing plays, then there is a name without
+   * its cover or with the last one's, and only then the cover and that it plays. Each piece waits here a moment for the next one, so
+   * that the screen changes once. */
+  let held = null; // { why, since, timer }
+  let sought = 0, songAt = 0; // when a place was asked for, and since when this song is known, if its start was seen
+  function waitsFor(state, uri) {
+    if (!item || document.hidden) return null; // nobody sees it change
+    if (!state?.title) return ["nothing", 700];
+    if (uri !== item.uri) {
+      if (!state.art) return ["no cover " + uri, 1200];
+      const { image_url: art, album_title: album } = item.metadata;
+      return state.art === art && (state.album || state.title) !== album ? ["the last cover " + uri, 500] : null;
+    }
+    if (now.playing && !state.playing) return ["paused", Date.now() - songAt < 1500 ? 900 : 350];
+    return state.position < 1500 && progress() > 4000 && Date.now() - sought > 1500 ? ["from the start", 450] : null;
+  }
   function setState(state) {
+    const uri = state?.title && uriOf(state), told = Date.now();
+    if (uri && item && uri !== item.uri && newest !== uri) songAt = told;
+    if (uri) newest = uri;
+    // The place can still be the last song's: it was told long before this one began
+    if (uri && songAt && state.age > told - songAt + 1500) state = { ...state, position: state.playing ? told - songAt : 0 };
+    const take = (s) => {
+      const wait = waitsFor(s, uri);
+      if (!wait) return (held = null), apply(s);
+      const since = held?.why === wait[0] ? held.since : told, left = wait[1] - (Date.now() - since);
+      held = { why: wait[0], since, timer: setTimeout(() => { held = null; apply(s && { ...s, position: s.position + (s.playing ? Date.now() - told : 0) }); }, Math.max(0, left)) };
+    };
+    clearTimeout(held?.timer);
+    // A song that begins with a pause usually plays a moment later
+    if (item && uri && uri !== item.uri && now.playing && !state.playing && !waitsFor(state, uri)) apply({ ...state, playing: true });
+    take(state);
+  }
+  let newest = "";
+  const albumOf = (state) => state.album || state.title;
+  const uriOf = (state) => (/^spotify:track:\w+$/.test(state.id || "") ? state.id : "spotify:track:" + hash(`${state.artist}|${state.title}|${albumOf(state)}`));
+
+  /* Which way the songs go: back to the one before, or on */
+  let trail = [], skipped = null, wentBack = false;
+  function follow(uri) {
+    const mine = skipped && Date.now() - skipped.at < 5000 ? skipped.way : null;
+    skipped = null;
+    wentBack = mine ? mine === "back" : uri === trail.at(-2);
+    if (wentBack) trail = uri === trail.at(-2) ? trail.slice(0, -1) : [uri]; else trail = [...trail.slice(-30), uri];
+  }
+
+  /* state: { title, artist, albumArtist, album, id, art, duration, position, speed, playing, age }, or null if nothing plays. age: how
+   * long ago Spotify told the position, in ms */
+  function apply(state) {
     if (!state?.title) {
       clearTimeout(doubt);
       const had = item;
@@ -41,9 +88,9 @@
       return;
     }
     const artist = state.albumArtist || firstArtist(state.artist || "");
-    const album = state.album || state.title;
+    const album = albumOf(state);
     const next = {
-      uri: /^spotify:track:\w+$/.test(state.id || "") ? state.id : "spotify:track:" + hash(`${state.artist}|${state.title}|${album}`),
+      uri: uriOf(state),
       metadata: {
         title: state.title, artist_name: artist, album_title: album, image_url: state.art || "",
         // Android doesn't tell Spotify's own number of the album, and the engine only needs one that stays the same
@@ -51,14 +98,17 @@
       },
       artists: state.artist || artist,
     };
-    const other = next.uri !== item?.uri, redrawn = next.metadata.image_url !== item?.metadata.image_url;
+    const other = next.uri !== item?.uri, redrawn = !!next.metadata.image_url && next.metadata.image_url !== item?.metadata.image_url;
     clearTimeout(doubt);
     if (asked && !other && !!state.playing !== asked.playing && performance.now() < asked.until) {
       const told = state, at = performance.now();
-      doubt = setTimeout(() => { asked = null; setState({ ...told, position: told.position + (told.playing ? performance.now() - at : 0) }); }, asked.until - at);
+      doubt = setTimeout(() => { asked = null; apply({ ...told, position: told.position + (told.playing ? performance.now() - at : 0) }); }, asked.until - at);
       state = { ...state, playing: asked.playing };
     } else asked = null;
     const paused = !!state.playing !== now.playing;
+    // A cover that was there stays, also if Spotify takes it back for a moment
+    if (!other && !next.metadata.image_url) next.metadata.image_url = item.metadata.image_url;
+    if (other) follow(next.uri);
     item = next;
     now = { playing: !!state.playing, position: state.position || 0, at: Date.now(), duration: state.duration || 0, speed: state.speed || 1 };
     if (other || redrawn) tell("songchange");
@@ -107,12 +157,12 @@
       // Shown at once. Android tells a moment later what really happened.
       play: () => { send("play"); want(true); move(progress(), true); },
       pause: () => { send("pause"); want(false); move(progress(), false); },
-      seek: (ms) => { send("seek", Math.round(ms)); move(ms); },
-      next: () => send("next"),
-      back: () => send("back"),
+      seek: (ms) => { sought = Date.now(); send("seek", Math.round(ms)); move(ms); },
+      next: () => { skipped = { way: "next", at: Date.now() }; send("next"); },
+      back: () => { skipped = { way: "back", at: Date.now() }; send("back"); },
       addEventListener: (event, f) => (heard[event] ??= []).push(f),
     },
   };
   // What Android calls. phone.js adds the rest.
-  window.Phone = { send, setState, artists: () => item?.artists || "" };
+  window.Phone = { send, setState, artists: () => item?.artists || "", wentBack: () => wentBack };
 })();

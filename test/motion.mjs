@@ -49,7 +49,25 @@ async function lock(viewport, name) {
   await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
   await o.wait(1500);
-  for (const i of [1, 2, 3]) await during(o, `${name}: type ${i} to ${(i % 3) + 1}`, tap);
+  for (const i of [1, 2, 3]) {
+    // Neither the cover nor the vinyl passes over a text that can be read
+    await o.ui(() => {
+      const over = (window.over = new Set()), round = document.querySelector(".rec.now"), box = (e) => e.getBoundingClientRect(), on = (e) => { let o = 1; for (let x = e; x && x.id !== "ph"; x = x.parentElement) o *= getComputedStyle(x).visibility === "hidden" ? 0 : +getComputedStyle(x).opacity; return o; };
+      (function look() {
+        const c = document.querySelector(".cover.now"), k = box(c), v = box(round), [x, y, r] = [v.x + v.width / 2, v.y + v.height / 2, v.width / 2];
+        for (const e of document.querySelectorAll(".lock .face, .lock .day, .lock .song .title > span, .lock .name .title > span")) {
+          if (on(e) < 0.25) continue;
+          const t = document.createRange(); t.selectNodeContents(e);
+          const b = e.matches("svg") ? box(e) : t.getBoundingClientRect(), near = (m, a, z) => Math.max(a, Math.min(z, m));
+          if (on(c) > 0.1 && k.left < b.right - 3 && k.right > b.left + 3 && k.top < b.bottom - 3 && k.bottom > b.top + 3) over.add("cover over " + (e.className.baseVal || e.className || e.textContent));
+          if (Math.hypot(near(x, b.left, b.right) - x, near(y, b.top, b.bottom) - y) < r - 6) over.add("vinyl over " + (e.className.baseVal || e.className || e.textContent));
+        }
+        if (window.over === over) requestAnimationFrame(look);
+      })();
+    });
+    await during(o, `${name}: type ${i} to ${(i % 3) + 1}`, tap);
+    say(`${name}: nothing passes over a text`, await o.ui(() => { const all = [...over]; over = null; return all; }));
+  }
   await during(o, `${name}: three quick taps`, async () => { await tap(); await o.wait(150); await tap(); await o.wait(150); await tap(); }, 3600);
   await during(o, `${name}: next song, same album`, () => o.play("a2", { position: 0 }));
   await o.wait(2500);
@@ -57,6 +75,57 @@ async function lock(viewport, name) {
     for (let n = 0; n < 5 && (await o.ui(() => __realVinyl.ui.getMode().type.to)) !== i; n++) await tap(), await o.wait(1100);
     await during(o, `${name}: another album on type ${i + 1}`, () => o.play(song, { position: 0 }), 3500, true);
   }
+  // As Spotify tells it: the last song starts over and stops, then nothing plays, then come the name, the cover, and that it plays
+  const pieces = async (from, to) => {
+    for (const [song, more, ms] of [[from, { position: 0 }, 60], [from, { position: 0, playing: false }, 50], [null, {}, 40], [to, { position: 90000, age: 60000, art: "", playing: false }, 200], [to, { position: 0, playing: false }, 90], [to, { position: 90 }, 0]]) await o.play(song, more), await o.wait(ms);
+  };
+  // Which way the last vinyl leaves, how often one does, and what was said meanwhile
+  const follow = () => o.ui(() => {
+    const seen = (window.seen = { ways: [], titles: [], arm: 0, armed: 1, bare: 0, bars: [] }), at = (s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return getComputedStyle(e).visibility === "visible" ? r.x + r.width / 2 : null; };
+    let was = null;
+    const look = () => {
+      const x = at(".rec:not(.now)"), title = document.querySelector(".lock .title").lastElementChild.textContent;
+      if (x !== null && was !== null && Math.abs(x - was) > 0.5 && Math.abs(x - was) < 200) { const way = x < was ? "left" : "right"; if (seen.ways.at(-1) !== way) seen.ways.push(way); }
+      if (seen.titles.at(-1) !== title) seen.titles.push(title);
+      seen.armed = Math.min(seen.armed, +document.querySelector(".arm").style.opacity);
+      if (+document.querySelector(".rec.now").style.opacity < 0.99) seen.bare++; // its cover alone
+      const bar = document.querySelector(".lock .bar i").style.width;
+      if (seen.titles.length < 2) seen.bars.push(bar);
+      seen.arm = Math.max(seen.arm, __realVinyl.ui.getPose().p);
+      was = x;
+      if (window.seen === seen) requestAnimationFrame(look);
+    };
+    look();
+  });
+  await o.play("a", { position: 60000 }); await o.wait(1500);
+  await o.play("b", { position: 60000 }); await o.wait(4000);
+  for (let i = 0; i < 3; i++) {
+    for (const [what, from, to, way] of [["next", "b", "a", "left"], ["back", "a", "b", "right"]]) {
+      await follow();
+      await during(o, `${name}: ${what} in pieces on type ${(await o.ui(() => __realVinyl.ui.getMode().type.to)) + 1}`, async () => { await o.ui((w) => Spicetify.Player[w](), what); await pieces(from, to); }, 3500, true);
+      const seen = await o.ui(() => seen);
+      say(`${name}: ${what} is one movement to the ${way}`, seen.ways.join() === way && seen.titles.length === 2 && seen.arm < 0.32 && seen.armed === 1 && !seen.bare ? [] : [JSON.stringify(seen)]);
+      await o.wait(1000);
+    }
+    await tap(); await o.wait(1200);
+  }
+  // The arm pushed over the label. The line stays full until the next song's name comes, and doesn't start over beside the old one.
+  await o.play("a", { position: 60000 }); await o.wait(3500);
+  await follow();
+  const hold = (p) => o.ui((p) => { const n = __realVinyl.ui.getNeedle(p, 0.8); return [n.x, n.y]; }, p);
+  await o.page.mouse.move(...(await hold())); await o.page.mouse.down();
+  for (let p = 0.3; p <= 1.5; p += 0.08) await o.page.mouse.move(...(await hold(p)));
+  const full = await o.ui(() => (seen.bars.length = 0, document.querySelector(".lock .bar i").style.width));
+  await o.page.mouse.up();
+  await o.wait(300);
+  await pieces("a", "b");
+  await o.wait(2500);
+  const bars = await o.ui(() => seen);
+  say(`${name}: the line waits for the name`, full === "100%" && bars.bars.every((b) => b === full) && bars.titles.length === 2 && bars.armed === 1 && !bars.bare ? [] : [full, JSON.stringify(bars)]);
+  await follow();
+  await during(o, `${name}: four quick skips in pieces`, async () => { for (const [from, to] of [["b", "a"], ["a", "b"], ["b", "a2"], ["a2", "b"], ["b", "a"]]) await pieces(from, to); }, 9000, true);
+  const { ways, titles } = await o.ui(() => seen);
+  say(`${name}: they end with the last song`, titles.at(-1) === "Harbour Lights" && (await o.ui(() => +document.querySelector(".rec.now").style.opacity)) === 1 ? [] : [JSON.stringify({ ways, titles })]);
   await o.browser.close();
   if (o.errors.length) say(`${name}: errors`, o.errors);
 }

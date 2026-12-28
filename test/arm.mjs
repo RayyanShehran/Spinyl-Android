@@ -35,7 +35,7 @@ async function steps(o, name, set) {
   ok(`${name}: the arm is at the song's place`, near(await armAt(o), await now()), `${await armAt(o)} ${await now()}`);
   await o.play("a", { position: 150000 }); await o.wait(1100);
   ok(`${name}: and goes along`, near(await armAt(o), 0.75), await armAt(o));
-  await o.play("a", { position: 150000, playing: false }); await o.wait(1100);
+  await o.play("a", { position: 150000, playing: false }); await o.wait(1600);
   ok(`${name}: paused it waits beside the record`, near(await armAt(o), -0.22), await armAt(o));
   await o.play("a", { position: 100000 }); await o.wait(1100);
   const type = (await mode(o)).type.to, cover = await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"));
