@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "23a7092";
+  const VERSION = "af78c77";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1950,7 +1950,7 @@ function phLock(up, i, z) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [-100, 88, 392], cover: [65, 82, 220], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], cover: [65, 82, 220], list: [62, 76, 236], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -2007,26 +2007,25 @@ function phColors(art, ground) {
   return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), sheet: PH_LCH.rgb(0.26, Math.min(0.035, 0.7 * deep), way), shade };
 }
 
-/* A song's name in the app: as large as fits in 312 on up to three lines, on as few as allow 34. Gives its lines, or none if it has to
- * be cut off, its size and its font. */
-const PH_NAMES = new Map();
+/* A song's name in the app: one line of up to 56, or two of up to 46 or three of up to 32 where one or two would be smaller than 40.
+ * Gives its lines and size, or no lines if even three have to be cut off. */
+const PH_NAMES = new Map(), PH_FONT = "800 100px Figtree, Inter, system-ui, sans-serif";
 function phName(text) {
   if (PH_NAMES.has(text)) return PH_NAMES.get(text);
-  // Gravitas One only has Latin letters
-  const font = /[^\u0000-\u024f\u2000-\u206f]/.test(text) ? "900 100px Inter, system-ui, sans-serif" : "400 100px Gravitas";
   const pen = document.createElement("canvas").getContext("2d");
-  pen.font = font;
+  pen.font = PH_FONT;
+  pen.letterSpacing = "-3px";
   const wide = (lines) => Math.max(...lines.map((l) => pen.measureText(l).width)), words = text.trim().split(/\s+/);
   const cuts = (w, n) => (n === 1 ? [[w.join(" ")]] : w.slice(1).flatMap((_, i) => cuts(w.slice(i + 1), n - 1).map((rest) => [w.slice(0, i + 1).join(" "), ...rest])));
   let best = { size: 0 };
   if (words.length < 25) for (const n of [1, 2, 3]) {
     const all = cuts(words, n);
     if (!all.length) break;
-    const lines = all.reduce((a, b) => (wide(b) <= wide(a) ? b : a)), size = Math.min([56, 48, 32][n - 1], 31200 / wide(lines));
-    if (size > best.size) best = { lines, size, font };
-    if (size >= 34) break;
+    const lines = all.reduce((a, b) => (wide(b) <= wide(a) ? b : a)), size = Math.min([56, 46, 32][n - 1], 31200 / wide(lines));
+    if (size > best.size) best = { lines, size };
+    if (size >= 40) break;
   }
-  if (best.size < 24) best = { lines: null, size: 24, font };
+  if (best.size < 28) best = { lines: null, size: 28 };
   PH_NAMES.set(text, best);
   return best;
 }
@@ -2442,14 +2441,14 @@ function createPhoneUI(engine) {
 
   function sayBig(text) {
     say($(".big"), text, (span) => {
-      const { lines, size, font } = phName(text);
-      span.style.font = font.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
+      const { lines, size } = phName(text);
+      span.style.font = PH_FONT.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
       span.classList.toggle("cut", !lines);
       if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
     });
   }
   // The size of a name can only be told once its font is there
-  document.fonts.load("100px Gravitas").then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
+  Promise.all(["800 100px Figtree", "800 100px Inter"].map((f) => document.fonts.load(f))).then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
 
   /* ---- a new song: the last record goes with its cover once the next one is ready, or after a moment ---- */
   let leaving = 0, leftBare = false, lastAngle = 0, lastTurns = false, lastSince = 0;

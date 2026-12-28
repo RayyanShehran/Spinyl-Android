@@ -53,4 +53,4 @@ The song's artist, album and title go to [Discogs](https://www.discogs.com) and 
 
 This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC. Discogs photos may not be used commercially, are not shown when they are more than six hours out of date, and always have a "Data provided by Discogs" link next to them. Spinyl is not affiliated with Spotify.
 
-The fonts are Inter, Noto Sans and Gravitas One, under the SIL Open Font License (`web/fonts/`).
+The fonts are Figtree, Inter, Noto Sans and Gravitas One, under the SIL Open Font License (`web/fonts/`).

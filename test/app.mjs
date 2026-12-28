@@ -129,12 +129,24 @@ async function slow() {
 }
 async function names() {
   const o = await open();
-  for (const title of ["Is This It", "Holes", "There Is a Light That Never Goes Out", "夜に駆ける", "Группа крови", "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", "Everything You Said Was Going to Happen Finally Happened and Nobody Was There to See It Happen at All"]) {
-    await o.play("a", { title, id: "" });
-    await o.wait(900);
-    const r = await o.ui(() => { const t = document.querySelector(".big"), line = t.lastElementChild.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(t.lastElementChild); const w = range.getBoundingClientRect(); return { n: t.children.length, x: w.left, X: w.right, y: line.top, Y: line.bottom }; });
-    ok(`the name "${title.slice(0, 30)}" fits`, r.n === 1 && r.x >= 19 && r.X <= 341 && r.y >= 470 && Math.abs(r.Y - 570) < 1, JSON.stringify(r));
-    await shot(o, "name-" + title.length);
+  const album = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster)";
+  const titles = ["Talk", "Is This It", "Reptilia", "Love Takes Miles", "The Adults Are Talking", "Someday", "There Is a Light That Never Goes Out", "Everything You Said Was Going to Happen Finally Happened (2009 Remaster)", "Supercalifragilisticexpialidocious",
+    "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", "You Only Live Once", "Ágætis byrjun", "Zażółć gęślą jaźń", "Группа крови", "くるり", "夜に駆ける 2021年リマスター・バージョン", "I", "Brianstorm", "Automatic Stop - Live at Madison Square Garden", "WWWWWWWWWWWWWWWWWWWWWW", "(You Gotta) Fight for Your Right (To Party!)"];
+  for (const covered of [false, true]) {
+    if (covered) await o.page.click(".vinyl"), await o.wait(1200);
+    for (const [i, title] of titles.entries()) {
+      await o.play("a", { title, album, id: "" });
+      await o.wait(950);
+      const r = await o.ui(() => {
+        const box = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+        const big = document.querySelector(".big"), name = big.lastElementChild, text = box(name), size = parseFloat(getComputedStyle(name).fontSize);
+        const line = name.getBoundingClientRect(), under = document.querySelector(".about .album").getBoundingClientRect(), time = box(document.querySelector(".time"));
+        return { n: big.children.length, size, x: text.left, X: text.right, top: line.top + size * 0.13, Y: line.bottom, gap: time.left - under.right, end: time.right };
+      });
+      const vinyl = covered ? 82 + 0.66 * 220 + 220 : 84 + 372;
+      ok(`the name "${title.slice(0, 30)}" fits${covered ? " with the cover" : ""}`, r.n === 1 && r.size >= 28 && r.x >= 19 && r.X <= 341 && r.top >= vinyl + 12 && Math.abs(r.Y - 570) < 1 && r.gap >= 15 && r.end <= 341, JSON.stringify(r));
+      await shot(o, `name-${covered ? "cover-" : ""}${i}`);
+    }
   }
   await finish(o, "names");
 }

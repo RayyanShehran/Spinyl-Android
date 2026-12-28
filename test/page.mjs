@@ -32,7 +32,7 @@ export async function open(viewport = { width: 360, height: 780 }, { scale = 1, 
     if (/^\/releases\//.test(u.pathname)) return json({ uri: "https://www.discogs.com/release/" + u.pathname.split("/").pop(), formats: [{ name: "Vinyl", text: u.pathname.endsWith("9") ? "Red Marble" : "Red" }], images: ["disc", "back"].map((n) => ({ uri: `https://i.discogs.com/${n}.jpg`, uri150: `https://i.discogs.com/${n}.jpg`, width: 600, height: 600 })) });
     if (u.host === "i.discogs.com") return r.fulfill({ body: file(/back/.test(u.pathname) ? "record-red-back.jpg" : "record-red.jpg"), headers: { "content-type": "image/jpeg", ...cors } });
     if (u.host === "musicbrainz.org") return json({ releases: [] });
-    if (u.host === "lrclib.net") return lyrics ? json({ duration: 200, syncedLyrics: Array.from({ length: 40 }, (_, i) => `[${String(i / 12 | 0).padStart(2, 0)}:${String(i % 12 * 5).padStart(2, 0)}.00] ${["Lights across the harbour", "Every boat has gone to sleep", "And the water keeps the hour", "That we never got to keep"][i % 4]}`).join("\n") }) : u.pathname.endsWith("search") ? json([]) : json({}, 404);
+    if (u.host === "lrclib.net") return lyrics ? json({ duration: 200, syncedLyrics: Array.from({ length: 40 }, (_, i) => `[${String(i / 12 | 0).padStart(2, 0)}:${String(i % 12 * 5).padStart(2, 0)}.00] ${["Lights across the harbour", "Every boat has gone to sleep", "History doesn't repeat itself but then again it does every single night", "That we never got to keep"][i % 4]}`).join("\n") }) : u.pathname.endsWith("search") ? json([]) : json({}, 404);
     return r.fulfill({ status: 404, headers: cors });
   });
   await page.addInitScript(([token, started]) => {

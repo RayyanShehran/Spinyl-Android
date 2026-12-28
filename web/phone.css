@@ -1,3 +1,5 @@
+@font-face { font-family: Figtree; font-weight: 300 900; src: url(fonts/figtree-latin.woff2); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Figtree; font-weight: 300 900; src: url(fonts/figtree-latin-ext.woff2); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-latin.woff2); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-latin-ext.woff2); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: Inter; font-weight: 100 900; src: url(fonts/inter-greek.woff2); unicode-range: U+0370-03FF; }
@@ -13,7 +15,7 @@
 @property --sheet { syntax: "<color>"; inherits: true; initial-value: #1c1c1e; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: transparent; }
-body { font-family: Inter, system-ui, sans-serif; color: #fff; user-select: none; overscroll-behavior: none; }
+body { font-family: Figtree, Inter, system-ui, sans-serif; color: #fff; user-select: none; overscroll-behavior: none; }
 button { border: 0; padding: 0; background: none; color: inherit; font: inherit; }
 button:focus-visible, .line:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 8px; }
 button:focus:not(:focus-visible), .line:focus:not(:focus-visible) { outline: none; }
@@ -55,12 +57,12 @@ svg .f { fill: currentColor; stroke: none; }
 .vinyl { left: 0; top: 82px; width: 300px; height: 384px; }
 .main > :is(.big, .about, .line, .controls, .credit) { color: var(--light); }
 .big { left: 20px; bottom: 210px; width: 320px; height: 0; }
-.big > span { position: absolute; left: 0; bottom: 0; width: 100%; white-space: nowrap; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
+.big > span { position: absolute; left: 0; bottom: 0; width: 100%; white-space: nowrap; letter-spacing: -.03em; font-variant-ligatures: none; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
 .big > .gone { inset: auto auto 0 0; }
 .big > span > span { display: block; }
 .big > .cut > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; white-space: normal; text-shadow: none; }
 .big > .cut { filter: drop-shadow(0 2px 7px rgb(0 0 0 / .3)); }
-.about { left: 20px; top: 582px; width: 320px; display: flex; gap: 14px; justify-content: space-between; font-size: 14px; line-height: 18px; font-weight: 500; opacity: .85; }
+.about { left: 20px; top: 582px; width: 320px; display: flex; gap: 16px; justify-content: space-between; font-size: 14px; line-height: 18px; font-weight: 500; opacity: .85; }
 .about .album { flex: 1; min-width: 0; margin: 0; color: inherit; }
 .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .title, .album { display: block; position: relative; white-space: nowrap; }
@@ -94,7 +96,7 @@ svg .f { fill: currentColor; stroke: none; }
 .sheet { position: absolute; left: 0; top: 780px; width: 360px; padding: 28px 24px 0; background: var(--sheet); border-radius: 26px 26px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .35); touch-action: none; }
 .sheet::before { content: ""; position: absolute; left: 162px; top: 10px; width: 36px; height: 4px; border-radius: 9px; background: color-mix(in srgb, var(--light) 40%, transparent); }
 .sheet::after { content: ""; position: absolute; left: 0; right: 0; top: 98%; height: 400px; background: var(--sheet); } /* below, on screens that are longer */
-.sheet h2 { font: 23px/26px Gravitas; color: var(--light); }
+.sheet h2 { font-size: 23px; line-height: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--light); }
 .sheet h3 { font-size: 13px; line-height: 16px; font-weight: 500; opacity: .65; }
 .pick { height: 400px; }
 .pick h3 { position: absolute; top: 66px; }
@@ -125,7 +127,7 @@ svg .f { fill: currentColor; stroke: none; }
 .key { height: 680px; z-index: 5; }
 .key p { margin: 14px 0; font-size: 14px; line-height: 20px; opacity: .85; }
 .key .site { display: flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; padding: 6px 0; }
-.key input { width: 100%; height: 48px; margin: 14px 0 10px; padding: 0 14px; border: 1px solid rgb(255 255 255 / .25); border-radius: 12px; background: rgb(255 255 255 / .06); color: #fff; font: 15px Inter; outline: none; user-select: text; }
+.key input { width: 100%; height: 48px; margin: 14px 0 10px; padding: 0 14px; border: 1px solid rgb(255 255 255 / .25); border-radius: 12px; background: rgb(255 255 255 / .06); color: #fff; font: 15px Figtree, Inter; outline: none; user-select: text; }
 .key input:focus { border-color: var(--light); }
 .key .save, .setup .done { width: 100%; height: 48px; border-radius: 99px; background: var(--light); color: var(--ink); font-size: 15px; font-weight: 600; }
 .key .small { font-size: 11px; line-height: 15px; opacity: .6; }
@@ -134,7 +136,7 @@ svg .f { fill: currentColor; stroke: none; }
 .starting .setup { display: block; }
 .starting :is(.main, .empty) { display: none; }
 .starting .world { display: none; }
-.setup h1 { font: 34px/40px Gravitas; }
+.setup h1 { font-size: 36px; line-height: 40px; font-weight: 800; letter-spacing: -.03em; }
 .setup > p { margin: 8px 0 26px; font-size: 15px; line-height: 21px; opacity: .8; }
 .step { position: relative; margin-bottom: 12px; padding: 16px; border-radius: 18px; background: rgb(255 255 255 / .08); }
 .step b { display: block; font-size: 15px; }
@@ -149,25 +151,27 @@ svg .f { fill: currentColor; stroke: none; }
 
 /* ---- lyrics ---- */
 .lyr { color: var(--light); }
-.lyr .words { position: absolute; left: 400px; top: 0; width: 360px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pan-y; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
+.lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pan-y; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
 .lyr .words::before, .lyr .words::after { content: ""; display: block; height: 180px; }
-.lyr .words button { display: block; width: 100%; padding: 4px 0; font-size: 21px; line-height: 30px; font-weight: 700; letter-spacing: -.3px; text-align: start; opacity: .64; transition: opacity .3s; }
+.lyr .words button { display: block; width: 100%; padding: 5px 0; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -.3px; text-wrap: balance; overflow-wrap: anywhere; text-align: start; opacity: .64; transition: opacity .3s; }
 .lyr .words .was { opacity: .34; }
 .lyr .words .now, .lyr .words.plain button { opacity: 1; }
 .lyr .words p { margin-top: 24px; font-size: 12px; opacity: .6; }
-.lyr .names { position: absolute; left: 24px; top: 312px; width: 300px; text-align: left; }
-.lyr .title { font: 17px/20px Gravitas, Inter; letter-spacing: 0; }
+.lyr .names { position: absolute; left: 24px; top: 312px; width: 340px; text-align: left; }
+.lyr .title { font-size: 17px; line-height: 20px; font-weight: 800; letter-spacing: -.02em; }
 .lyr .album { font-size: 12px; line-height: 15px; margin-top: 2px; font-weight: 500; color: inherit; opacity: .8; }
 .lyr .none { position: absolute; left: 400px; top: 165px; width: 320px; font-size: 21px; line-height: 30px; font-weight: 700; }
 .lyr .close { position: absolute; right: 12px; top: 10px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; }
 .lyr .close::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: color-mix(in srgb, var(--light) 17%, transparent); }
 .lyr .credit { position: absolute; right: 24px; top: 322px; color: inherit; opacity: .8; padding: 8px 0; }
-.lyr.edge .words { left: 320px; width: 400px; height: 300px; }
+.lyr.edge .words { left: 320px; width: 396px; height: 300px; }
 .lyr.edge .words button { padding: 8px 0; font-size: 27px; line-height: 34px; }
-.lyr.edge .names { left: 320px; width: 280px; }
+.lyr.edge .names { left: 320px; width: 436px; }
+.lyr.edge .album { width: 250px; }
 .lyr.edge .none { left: 320px; top: 126px; width: 400px; font-size: 24px; line-height: 34px; }
 
 /* ---- the lock screen ---- */
+.lock { font-family: Inter, system-ui, sans-serif; }
 .lock > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .face { white-space: nowrap; }
 .face.a { font-size: 72px; line-height: 1.08; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
