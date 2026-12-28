@@ -26,7 +26,7 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 
 ### The app
 
-- **Record:** tap it to go through three views: a big record at the edge of the screen, the whole record in the center, and the record with its album cover.
+- **Record:** tap it to go through three views: a big record at the edge of the screen, the whole record in the center, and the record with its album cover. While a new album's record isn't ready, its cover shows alone in the middle.
 - **Tonearm:** tap it to pause or play. Drag it across the record to move through the song, in over the label for the next song, or outward for the previous one.
 - **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
 - **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there.
