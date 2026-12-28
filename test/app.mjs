@@ -46,7 +46,9 @@ async function controls() {
   const o = await open(undefined, { black: true });
   await o.play("a");
   ok("a Discogs photo has its link", await comes(o, ".app > .credit"));
-  await o.page.click(".app > .credit");
+  await o.wait(1200); // it comes once nothing moves
+  const words = await o.ui(() => { const p = document.querySelector(".app > .credit path"), at = p.getPointAtLength(p.getTotalLength() / 2).matrixTransform(p.getScreenCTM()); return [at.x, at.y]; });
+  await o.page.mouse.click(...words);
   ok("which opens the release", /discogs\.com\/release\//.test((await last(o, "open"))?.value));
   for (const [s, what] of [["[data-do=next]", "next"], ["[data-do=back]", "back"], ["[data-do=toggle]", "pause"]]) { await o.page.click(".controls " + s); ok(`${what} is sent`, !!(await last(o, what))); }
   await o.page.click(".controls [data-do=toggle]");
@@ -203,9 +205,9 @@ async function lock(viewport, name) {
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
-      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .enter svg"), on(".lock .credit")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .enter svg"), on(innerWidth > innerHeight ? ".lock .beside" : ".lock .around text")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
       const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
-      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (b.s === ".lock .credit" ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
+      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (/beside|around/.test(b.s) ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
     ok(`${name}: clock ${z} in ${lines}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
@@ -251,8 +253,9 @@ async function nothing() {
   // The words and the button stay clear of the last vinyl, its cover and each other
   const over = () => o.ui(() => {
     const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => ({ s, r: e.getBoundingClientRect() }));
-    const all = [".world .rec.now", ".world .cover.now", ".app .empty b", ".app .empty span", ".app .empty .open", ".app > .credit"].flatMap(seen), out = all.length < 4 ? ["parts missing"] : [];
-    all.forEach((a, i) => all.slice(i + 1).forEach((b) => { if (!/world/.test(a.s + b.s) || !(/world/.test(a.s) && /world/.test(b.s))) if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(a.s + " over " + b.s); }));
+    const all = [".world .rec.now", ".world .cover.now", ".app .empty b", ".app .empty span", ".app .empty .open", ".app > .around text"].flatMap(seen), out = all.length < 4 ? ["parts missing"] : [];
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => { if (!(/world/.test(a.s) && /world|around/.test(b.s))) // the link follows the vinyl's edge
+      if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(a.s + " over " + b.s); }));
     return out.join("; ");
   });
   const turned = () => o.ui(() => __realVinyl.ui.engine.getAngle());
@@ -328,6 +331,8 @@ async function names() {
       });
       const vinyl = covered ? 82 + 0.66 * 220 + 220 : 84 + 372;
       ok(`the name "${title.slice(0, 30)}" fits${covered ? " with the cover" : ""}`, r.n === 1 && r.size >= 28 && r.x >= 19 && r.X <= 341 && r.top >= vinyl + 12 && Math.abs(r.Y - 570) < 1 && r.gap >= 15 && r.end <= 341, JSON.stringify(r));
+      const link = await o.ui(() => { const b = document.querySelector(".app > .around text").getBoundingClientRect(); return { x: b.left, X: b.right, bottom: b.bottom }; });
+      ok(`the link along the vinyl is above "${title.slice(0, 30)}"${covered ? ", with the cover" : ""}`, link.x >= 4 && link.X <= 356 && link.bottom <= r.top + 2, `${JSON.stringify(link)} ${r.top}`);
       await shot(o, `name-${covered ? "cover-" : ""}${i}`);
     }
   }

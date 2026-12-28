@@ -46,7 +46,7 @@ svg .f { fill: currentColor; stroke: none; }
 .cover { width: 300px; height: 300px; transform-origin: 0 0; border-radius: 3px; object-fit: cover; background: #333; box-shadow: 0 0 18px rgb(0 0 0 / .5), 3px 8px 22px rgb(0 0 0 / .35); }
 
 /* ---- the app ---- */
-:is(.gear, .enter, .main > .open, .app > .credit, .clock > .credit, .page > h2, .page > .close) { margin-top: var(--low, 0px); }
+:is(.gear, .enter, .main > .open, .page > h2, .page > .close) { margin-top: var(--low, 0px); }
 .stage { position: absolute; left: 50%; top: 50%; }
 .app { width: 360px; height: 780px; }
 .lyr { width: 780px; height: 360px; visibility: hidden; }
@@ -93,7 +93,13 @@ svg .f { fill: currentColor; stroke: none; }
 .empty .open { top: 644px; height: 80px; display: flex; gap: 6px; align-items: center; justify-content: center; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); font-size: 17px; font-weight: 700; }
 .credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .discogs .credit { display: block; }
-.app > .credit { display: block; position: absolute; right: 58px; top: 36px; font-size: 12px; line-height: 18px; padding: 12px 0; }
+.app > .credit { display: block; }
+.credit.around { position: absolute; left: 0; top: 0; width: 360px; height: 780px; pointer-events: none; }
+.around svg { overflow: visible; stroke: none; opacity: .9; transition: opacity .3s; }
+.around.away svg { opacity: 0; transition: none; }
+.around path { fill: none; stroke: transparent; stroke-width: 36px; stroke-linecap: butt; pointer-events: stroke; }
+.around.away path { pointer-events: none; }
+.around text { fill: currentColor; font-size: 11px; font-weight: 500; letter-spacing: .4px; text-anchor: middle; }
 /* ---- choosing a vinyl, the settings and the token ---- */
 .others { width: 0; height: 0; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
@@ -155,7 +161,7 @@ svg .f { fill: currentColor; stroke: none; }
 .clock .shot { left: 20px; }
 .clock .shot:disabled { opacity: .4; }
 .clock .use { right: 20px; }
-.clock .credit { left: 20px; top: 38px; padding: 12px 0; line-height: 16px; opacity: .8; }
+.clock .credit { color: #fff; }
 .options .credit { left: 20px; top: 520px; padding: 8px 0; opacity: .8; }
 .options .token { right: 20px; top: 516px; padding: 10px 0; font-size: 13px; line-height: 16px; font-weight: 600; }
 .key { padding: 88px 20px 0; }
@@ -230,10 +236,11 @@ svg .f { fill: currentColor; stroke: none; }
 .enter svg { stroke-width: 1.6; }
 .lock .enter:active { opacity: .5; }
 .side .enter { left: 722px; top: 20px; }
-.lock .credit { left: 20px; top: 38px; padding: 12px 0; line-height: 16px; transition: opacity .3s; }
-.side .credit { left: 546px; top: 318px; }
-.side .credit[data-type="1"] { left: 560px; }
-.side .credit[data-type="2"] { left: 410px; width: 330px; text-align: center; }
+.side .around, .lock:not(.side) .beside { display: none; }
+.lock .beside { padding: 12px 0; line-height: 16px; transition: opacity .3s; }
+.side .beside { left: 546px; top: 318px; }
+.side .beside[data-type="1"] { left: 560px; }
+.side .beside[data-type="2"] { left: 410px; width: 330px; text-align: center; }
 
 .toast { position: absolute; left: 50%; top: 30px; width: max-content; max-width: 332px; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }

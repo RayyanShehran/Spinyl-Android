@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "afef5f8";
+  const VERSION = "9529e93";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2339,6 +2339,8 @@ const phEl = (html) => {
   box.innerHTML = html.trim();
   return box.firstElementChild;
 };
+/* The link to Discogs along the edge of the vinyl. It stands still while that turns. The wide line under it is for the finger. */
+const phAround = (name) => `<a class="credit around" aria-label="Data provided by Discogs"><svg width=360 height=780><path id=around-${name} /><text><textPath href="#around-${name}" startOffset="50%">Data provided by Discogs</textPath></text></svg></a>`;
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 const PH_XIAOMI = /xiaomi|redmi|poco/i;
@@ -2374,7 +2376,7 @@ function createPhoneUI(engine) {
         <button class=field aria-label="Use this vinyl"></button>
         <div class=kinds></div><div class=tones role=group aria-label="Color of the vinyl"></div><a class=credit>Data provided by Discogs</a>
         <button class=find><i>${phIcon("find", 22)}</i>Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
-      <a class=credit>Data provided by Discogs</a>
+      ${phAround("app")}
       <div class="page options" role=dialog aria-label=Settings><h2>Settings</h2>
         <div class=set>Lock screen<div data-key=lock><button value=1>On</button><button value=0>Off</button></div></div>
         <div class=set>Clock on the lock screen<div><button class=change>Change</button></div></div>
@@ -2386,7 +2388,7 @@ function createPhoneUI(engine) {
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
         <button class=frame><svg class=face></svg><span class=day></span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
         <div class=strip role=group aria-label="Font of the clock"></div>
-        <button class=shot>${phIcon("photo", 20)}Match a screenshot</button><button class=use>Done</button><a class=credit>Data provided by Discogs</a></div>
+        <button class=shot>${phIcon("photo", 20)}Match a screenshot</button><button class=use>Done</button>${phAround("clock")}</div>
       <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
         <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
         <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
@@ -2408,7 +2410,7 @@ function createPhoneUI(engine) {
       ${[0, 1].map(() => "<div class=song><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>").join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
       <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
-      <a class=credit>Data provided by Discogs</a>
+      ${phAround("lock")}<a class="credit beside">Data provided by Discogs</a>
     </div>
     <div class=toast role=status></div>`;
   document.body.append(root);
@@ -2788,7 +2790,7 @@ function createPhoneUI(engine) {
     }
     return arriving;
   }
-  function drawApp({ r = 0, h = 0, set = 0 }) {
+  function drawApp({ r = 0, h = 0, set = 0, record }) {
     const upright = 1 - PH_EASE(r / 0.4), key = value("key"), clocks = value("clock"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
     // The words, and the main screen on the way back, are drawn before they can be seen. Drawn only then, they stopped everything for a moment.
     const early = (op, soon) => Math.max(op, soon || ready ? 0.004 : 0);
@@ -2797,12 +2799,14 @@ function createPhoneUI(engine) {
     show($(".empty", app), !song && !setupOpen ? upright * first(h) * first(set) * first(key) : 0);
     show($(".pick", app), later(h));
     show($(".options", app), PH_EASE((set - 0.62) / 0.38) * first(key) * first(clocks) * (sheet === "clock" && atStart ? 0 : 1));
-    drawFrame(later(clocks));
+    drawFrame(later(clocks), record);
     show($(".key", app), later(key));
     show($(".setup", app), first(key));
     // While choosing, the link is there for every photo from Discogs on the screen, also behind another one
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
+    const view = moves.cover?.to ? "cover" : moves.middle?.to ? "middle" : "alone";
+    putAround($(".app > .around"), record, AROUND[view][moves.name?.to || !song ? 1 : 0], still("cover", "middle", "name", "options", "list", "lyrics"));
     show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * first(h) * here : 0);
     if (h > 0) {
       for (const k of kinds) {
@@ -2822,12 +2826,29 @@ function createPhoneUI(engine) {
     show(lyr, early(PH_EASE((r - 0.6) / 0.4), r > 0));
   }
 
+  /* ---- the link along the edge of the vinyl ---- */
+  // Where its middle is, in degrees clockwise from the right: above two lines, as in "Nothing is playing", it is further up
+  const AROUND = { alone: [62, 30], middle: [128, 150], cover: [125, 150] }, AROUND_LOCK = [146, 138, -70];
+  function putAround(el, [x, y, s], angle, calm = true) {
+    el.classList.toggle("away", !calm); // it goes while the vinyl moves, and comes back where that stops
+    if (!calm) return;
+    const top = angle < 0, r = s / 2 + (top ? 7 : 15), [cx, cy] = [x + 180 + s / 2, y + 390 + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
+    let middle = (angle * Math.PI) / 180;
+    // On the left it stays on the screen
+    if (middle > Math.PI / 2) middle = Math.min(middle, Math.acos(Math.max(-1, Math.min(1, (14 - cx) / r))) - half);
+    const at = (a) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`, ends = [at(middle - long), at(middle + long)];
+    const d = top ? `M${ends[0]}A${r} ${r} 0 0 1 ${ends[1]}` : `M${ends[1]}A${r} ${r} 0 0 0 ${ends[0]}`, path = $("path", el);
+    if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+  }
+  const still = (...names) => !["slide", "vinyl", "photo", "opening", ...names].some(running);
+
   /* ---- the picture of the lock screen's clock, to drag and tap ---- */
   const frameEl = $(".clock .frame", app), pull = $(".clock .pull", app), turn = $(".clock .turn", app), ring = $(".clock .ring", app), shownFace = $(".clock .face", app), shownDay = $(".clock .day", app);
   let faceLong = 0, dayLong = 0, atStart = false;
-  function drawFrame(op) {
+  function drawFrame(op, seen) {
     show($(".clock", app), op);
     if (op <= 0.004) return;
+    putAround($(".clock .around", app), seen, AROUND_LOCK[0], still("options", "clock"));
     const { z, k, record, clock: [, top], tall } = clockPose(), wide = Math.max(faceLong * z, dayLong) + 36, box = phClock(k >= 0.5);
     if (shownFace.dataset.one !== String(k >= 0.5)) drawClock();
     frameEl.style.transform = `translate(${(180 - wide / 2).toFixed(2)}px,${top - 14}px)`;
@@ -2869,7 +2890,7 @@ function createPhoneUI(engine) {
   // How clearly the clock is seen while it goes and comes back
   const faceSeen = (k, e) => (type.faceKept ? phMix(type.faceKept, 1, e) : k < 0.5 ? (type.face ?? 1) * (1 - PH_EASE(k / 0.3)) : PH_EASE((k - 0.68) / 0.32));
   const typeShare = () => (type.time ? Math.max(0, Math.min(1, (clock - moves.type.start) / type.time)) : 1);
-  function drawLock({ a, b, e }) {
+  function drawLock({ a, b, e, record }) {
     const [f, t] = [type.from, type.to], k = typeShare(), seen = type.seen ?? 1;
     const out = f === t ? 0 : seen * (1 - PH_EASE(k / 0.3)), come = f === t ? 1 : type.kept ? phMix(type.kept, 1, e) : PH_EASE((k - 0.68) / 0.32); // never on top of the vinyl on its way
     // Upright the clock stays where it is. Sideways it goes and comes back at its next place.
@@ -2884,10 +2905,11 @@ function createPhoneUI(engine) {
     });
     const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
     name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
-    // Upright the link stays at the top. Sideways it is below the song's name, which each type has somewhere else.
-    const credit = $(".credit", lock);
+    // Sideways the link is below the song's name, which each type has somewhere else
+    if (up) return putAround($(".around", lock), record, AROUND_LOCK[t], f === t && still());
+    const credit = $(".beside", lock);
     if (k > 0.5) credit.dataset.type = t;
-    credit.style.opacity = f === t || up ? "" : 0;
+    credit.style.opacity = f === t ? "" : 0;
   }
   function next() {
     to((type.to + 1) % 3);
@@ -2990,7 +3012,7 @@ function createPhoneUI(engine) {
   }
   root.addEventListener("pointerdown", (e) => {
     if (arming || drag || !song || !drawn || !e.isPrimary || sheet || setupOpen || moves.vinyl.to !== 1 || sliding() || Object.keys(moves).some((m) => m !== "darker" && m !== "place" && m !== "armed" && running(m))) return;
-    if (e.target.closest("button:not(.vinyl), a, .line")) return;
+    if (e.target.closest("button:not(.vinyl), a:not(.around), .line")) return;
     const hand = fromPivot(e);
     if (hand.near > 24) return;
     e.stopPropagation();
