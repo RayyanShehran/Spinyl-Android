@@ -81,13 +81,15 @@ svg .f { fill: currentColor; stroke: none; }
 .controls :is(.choose, .words) { left: 10px; width: 64px; flex-direction: column; gap: 5px; font-size: 11px; line-height: 13px; font-weight: 500; opacity: .88; }
 .controls .words { left: 246px; }
 .controls button:active, .close:active { opacity: .6; }
+/* In the places of the name, the line below it and the bar, so the last vinyl stays free */
+.empty { color: var(--light); }
+.empty > * { position: absolute; left: 20px; width: 320px; }
+.empty b { bottom: 210px; font-size: 52px; line-height: 50px; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
+.empty span { top: 582px; font-size: 14px; line-height: 18px; font-weight: 500; opacity: .85; }
+.empty .open { top: 644px; height: 80px; display: flex; gap: 6px; align-items: center; justify-content: center; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); font-size: 17px; font-weight: 700; }
 .credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .discogs .credit { display: block; }
 .app > .credit { display: block; position: absolute; left: 0; top: 741px; opacity: .8; width: 200px; margin-left: 80px; padding: 8px 0; text-align: center; }
-.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 50px; text-align: center; }
-.empty b { font-size: 20px; }
-.empty span { font-size: 14px; line-height: 20px; opacity: .75; }
-.empty .open { margin-top: 14px; padding: 12px 20px; display: flex; gap: 6px; align-items: center; border-radius: 99px; background: rgb(255 255 255 / .16); font-size: 14px; font-weight: 600; }
 /* ---- choosing a vinyl, the settings and the token ---- */
 .others { width: 0; height: 0; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
@@ -204,6 +206,6 @@ svg .f { fill: currentColor; stroke: none; }
 .lock .credit { left: auto; top: auto; right: 6px; bottom: 6px; padding: 10px; font-size: 10px; transition: opacity .3s; }
 .lock .credit.narrow { width: 68px; box-sizing: content-box; line-height: 13px; text-align: right; white-space: normal; }
 
-.toast { position: absolute; left: 50%; top: 11%; max-width: 86%; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+.toast { position: absolute; left: 50%; top: 30px; width: max-content; max-width: 332px; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .bgs canvas { animation: none !important; } }

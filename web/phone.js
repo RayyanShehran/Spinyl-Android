@@ -197,7 +197,7 @@ function createPhoneUI(engine) {
         <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div></div>
         <div class=controls><button class=choose>${phIcon("disc")}Vinyl</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
       </div>
-      <div class=empty><b>Nothing is playing</b><span>Play something in Spotify and its record shows up here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
+      <div class=empty><b>Nothing is playing</b><span>Play something in Spotify to see its vinyl here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
       <div class=crates><div class=crate><i></i></div><div class=crate><i></i></div></div>
       <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
         <div class=which><button value=0>Real</button><button value=1>Made up</button></div>
@@ -472,7 +472,7 @@ function createPhoneUI(engine) {
     const upright = 1 - PH_EASE(r / 0.4), key = value("key"), fonts = value("fonts"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
     show($(".main", app), song ? upright * first(h) * first(set) : 0);
     show($(".soft", app), song ? upright * first(h) * first(set) : 0);
-    show($(".empty", app), !song && !setupOpen ? first(key) : 0);
+    show($(".empty", app), !song && !setupOpen ? upright * first(h) * first(set) * first(key) : 0);
     show($(".pick", app), later(h));
     show($(".options", app), PH_EASE((set - 0.62) / 0.38) * first(key) * first(fonts));
     show($(".fonts", app), later(fonts));
@@ -481,7 +481,7 @@ function createPhoneUI(engine) {
     // While choosing, the link is there for every photo from Discogs on the screen, also behind another one
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
-    show($(".app > .credit"), song ? 0.8 * upright * first(set) * phMix(here, near, h) : 0);
+    show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * phMix(here, near, h) : 0);
     all(".crate", app).forEach((el, c) => { show(el, h > 0 && close(c) ? 1 : 0); el.style.transform = `translate(${aside(c).toFixed(2)}px,${(320 * (1 - h)).toFixed(2)}px)`; });
     if (h > 0) {
       for (const k of kinds) {

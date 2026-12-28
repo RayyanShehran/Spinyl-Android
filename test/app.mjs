@@ -200,6 +200,37 @@ async function slow() {
   await finish(o, "slow");
 }
 // The next album takes long: its cover alone in the middle, in its own colors, until a made-up vinyl fills in
+async function nothing() {
+  const o = await open();
+  // The words and the button stay clear of the last vinyl, its cover and each other
+  const over = () => o.ui(() => {
+    const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => ({ s, r: e.getBoundingClientRect() }));
+    const all = [".world .rec.now", ".world .cover.now", ".app .empty b", ".app .empty span", ".app .empty .open", ".app > .credit"].flatMap(seen), out = all.length < 4 ? ["parts missing"] : [];
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => { if (!/world/.test(a.s + b.s) || !(/world/.test(a.s) && /world/.test(b.s))) if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(a.s + " over " + b.s); }));
+    return out.join("; ");
+  });
+  const turned = () => o.ui(() => __realVinyl.ui.engine.getAngle());
+  await o.play("a"); await o.wait(4500);
+  await o.play(null); await o.wait(1200);
+  ok("the last vinyl stays, clear of the words", (await visible(o, ".rec.now")) && !(await over()), await over());
+  await o.wait(3500); const was = await turned(); await o.wait(400);
+  ok("and comes to a stop", (await turned()) === was);
+  ok("its link stays too", await visible(o, ".app > .credit"));
+  await shot(o, "nothing-vinyl");
+  await o.page.click(".empty .open");
+  ok("the button opens Spotify", !!(await last(o, "spotify")));
+  await o.play("a"); await o.wait(1200); await o.page.mouse.click(150, 270); await o.wait(1300);
+  await o.play(null); await o.wait(1200);
+  ok("the same with its cover", (await visible(o, ".cover.now")) && !(await over()), await over());
+  await shot(o, "nothing-cover");
+  await o.play("a"); await o.wait(900); await o.page.click(".choose"); await o.wait(1200);
+  await o.play(null); await o.wait(1300);
+  ok("it closes the crates first", (await mode(o)).sheet === null && !(await visible(o, ".pick")) && !(await over()), await over());
+  await o.ui(() => Phone.onNote("The photo of the real record can't be shown right now, so this one is made up from the cover.")); await o.wait(500);
+  await shot(o, "note");
+  ok("a note is above the vinyl's middle and closes nothing", await o.ui(() => { const r = document.querySelector(".toast").getBoundingClientRect(); return r.top >= 28 && r.bottom <= 110 && r.left >= 10 && r.right <= 350; }));
+  await finish(o, "nothing");
+}
 async function waiting() {
   const o = await open(), colors = () => o.ui(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.drawImage([...document.querySelectorAll(".bgs canvas")].pop(), 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].join(); });
   await o.play("a");
@@ -323,7 +354,7 @@ async function leaving() {
   ok("with any network it is looked for right away", await comes(o, ".app > .credit"));
   await finish(o, "leaving Wi-Fi");
 }
-const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting };
+const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
