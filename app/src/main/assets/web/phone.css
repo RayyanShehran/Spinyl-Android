@@ -46,6 +46,7 @@ svg .f { fill: currentColor; stroke: none; }
 .cover { width: 300px; height: 300px; transform-origin: 0 0; border-radius: 3px; object-fit: cover; background: #333; box-shadow: 0 0 18px rgb(0 0 0 / .5), 3px 8px 22px rgb(0 0 0 / .35); }
 
 /* ---- the app ---- */
+:is(.gear, .enter, .main > .open, .app > .credit, .clock > .credit, .page > h2, .page > .close) { margin-top: var(--low, 0px); }
 .stage { position: absolute; left: 50%; top: 50%; }
 .app { width: 360px; height: 780px; }
 .lyr { width: 780px; height: 360px; visibility: hidden; }
@@ -92,7 +93,7 @@ svg .f { fill: currentColor; stroke: none; }
 .empty .open { top: 644px; height: 80px; display: flex; gap: 6px; align-items: center; justify-content: center; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); font-size: 17px; font-weight: 700; }
 .credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .discogs .credit { display: block; }
-.app > .credit { display: block; position: absolute; left: 0; top: 741px; opacity: .8; width: 200px; margin-left: 80px; padding: 8px 0; text-align: center; }
+.app > .credit { display: block; position: absolute; right: 58px; top: 36px; font-size: 12px; line-height: 18px; padding: 12px 0; }
 /* ---- choosing a vinyl, the settings and the token ---- */
 .others { width: 0; height: 0; }
 .dim { position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: 0; }
@@ -101,7 +102,7 @@ svg .f { fill: currentColor; stroke: none; }
 /* Moved or faded as finished pictures, not painted anew in each frame. The cover, the arm and the text were one picture as large as the
  * screen, painted again for every step of the arm. A phone was late with that, and all of them were gone for a frame. */
 .cover, .arm, .arm img:nth-child(n + 4) { will-change: transform, opacity; }
-.rec > .dim, .before, .rec.last canvas, .lyr, .main, .soft, .pick, .options, .fonts, .kind { will-change: transform, opacity; }
+.rec > .dim, .before, .rec.last canvas, .lyr, .main, .soft, .pick, .options, .clock, .kind { will-change: transform, opacity; }
 .page { position: absolute; inset: 0; visibility: hidden; }
 .page > * { position: absolute; }
 .page h2 { left: 20px; top: 46px; font-size: 16px; line-height: 26px; font-weight: 700; }
@@ -136,13 +137,25 @@ svg .f { fill: currentColor; stroke: none; }
 .options .set:nth-of-type(3) { top: 268px; }
 .options .set:nth-of-type(4) { top: 352px; }
 .options .set:nth-of-type(5) { top: 436px; }
-.set .font { position: absolute; right: 15px; top: -8px; padding: 8px 0; font-size: 13px; font-weight: 600; opacity: 1; transition: none; }
-.fonts .samples { left: 0; right: 0; top: 118px; bottom: 0; padding: 0 20px 40px; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 10px; align-content: start; }
-.fonts > .small { left: 20px; top: 80px; margin: 0; font-size: 14px; line-height: 20px; opacity: .85; }
-.sample { display: flex; flex-direction: column; align-items: center; gap: 8px; opacity: .5; font-size: 11px; line-height: 14px; font-weight: 600; min-width: 0; }
+.set .change { opacity: 1; }
+/* The first lock screen, with a frame around its clock */
+.clock .frame { left: 0; top: 0; display: block; border: 2px dashed rgb(255 255 255 / .6); border-radius: 22px; color: #fff; }
+.clock .frame > * { position: absolute; left: -2px; top: -2px; transform-origin: 0 0; }
+.page .frame:active { opacity: 1; }
+.clock :is(.pull, .turn) { left: 0; top: 0; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.clock :is(.pull, .turn) svg { position: relative; fill: none; stroke: #1c1c1e; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.clock :is(.pull, .turn)::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+.page .pull:active { opacity: 1; }
+.clock .ring { left: 0; top: 0; width: 300px; height: 300px; border-radius: 50%; background: rgb(255 255 255 / .07); transform-origin: 0 0; }
+.strip { left: 0; right: 0; top: 602px; height: 84px; padding: 0 20px; display: flex; gap: 6px; align-items: center; overflow: auto hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.sample { flex: none; width: 64px; height: 84px; display: flex; align-items: center; justify-content: center; opacity: .42; transition: opacity .3s; }
 .sample[aria-pressed=true] { opacity: 1; }
-.sample svg { width: 71px; height: 90px; fill: var(--light); overflow: visible; }
-.sample span { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sample svg { width: 47px; height: 60px; fill: #fff; overflow: visible; }
+.clock :is(.shot, .use) { top: 694px; height: 48px; display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 700; }
+.clock .shot { left: 20px; }
+.clock .shot:disabled { opacity: .4; }
+.clock .use { right: 20px; }
+.clock .credit { left: 20px; top: 38px; padding: 12px 0; line-height: 16px; opacity: .8; }
 .options .credit { left: 20px; top: 520px; padding: 8px 0; opacity: .8; }
 .options .token { right: 20px; top: 516px; padding: 10px 0; font-size: 13px; line-height: 16px; font-weight: 600; }
 .key { padding: 88px 20px 0; }
@@ -155,12 +168,13 @@ svg .f { fill: currentColor; stroke: none; }
 .key .save, .setup .done { width: 100%; height: 52px; border-radius: 26px; background: var(--light); color: var(--ink); font-size: 15px; font-weight: 700; }
 .key .small { font-size: 11px; line-height: 15px; opacity: .7; }
 
-.setup { position: absolute; inset: 0; padding: 70px 24px 0; display: none; }
+.setup { position: absolute; inset: 0; padding: 70px 24px 24px; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; display: none; }
 .starting .setup { display: block; }
 .starting :is(.main, .empty) { display: none; }
 .starting .world { display: none; }
 .setup h1 { font-size: 36px; line-height: 40px; font-weight: 800; letter-spacing: -.03em; }
 .setup > p { margin: 8px 0 26px; font-size: 15px; line-height: 21px; opacity: .8; }
+.step[hidden] { display: none; }
 .step { position: relative; margin-bottom: 12px; padding: 16px; border-radius: 18px; background: rgb(255 255 255 / .08); }
 .step b { display: block; font-size: 15px; }
 .step span { display: block; margin: 5px 0 12px; font-size: 13px; line-height: 18px; opacity: .75; }
@@ -195,10 +209,11 @@ svg .f { fill: currentColor; stroke: none; }
 .lyr.edge .none { left: 320px; top: 126px; width: 400px; font-size: 24px; line-height: 34px; }
 
 /* ---- the lock screen ---- */
-.lock { font-family: Inter, system-ui, sans-serif; }
+/* The phone's own font: Samsung's from the phone, Google's where Android has it under that name, or the one Android uses */
+.lock, .day { font-family: Phone, google-sans-text, google-sans, system-ui, Inter, sans-serif; }
 .lock > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .face { fill: #fff; overflow: visible; }
-.day { font: 600 18.5px/24px Phone, system-ui, Inter, sans-serif; text-align: center; white-space: nowrap; }
+.day { font-weight: 600; font-size: 18.5px; line-height: 24px; text-align: center; white-space: nowrap; }
 .lock .song { text-align: center; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }
@@ -215,8 +230,10 @@ svg .f { fill: currentColor; stroke: none; }
 .enter svg { stroke-width: 1.6; }
 .lock .enter:active { opacity: .5; }
 .side .enter { left: 722px; top: 20px; }
-.lock .credit { left: auto; top: auto; right: 6px; bottom: 6px; padding: 10px; font-size: 10px; transition: opacity .3s; }
-.lock .credit.narrow { width: 68px; box-sizing: content-box; line-height: 13px; text-align: right; white-space: normal; }
+.lock .credit { left: 20px; top: 38px; padding: 12px 0; line-height: 16px; transition: opacity .3s; }
+.side .credit { left: 546px; top: 318px; }
+.side .credit[data-type="1"] { left: 560px; }
+.side .credit[data-type="2"] { left: 410px; width: 330px; text-align: center; }
 
 .toast { position: absolute; left: 50%; top: 30px; width: max-content; max-width: 332px; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }

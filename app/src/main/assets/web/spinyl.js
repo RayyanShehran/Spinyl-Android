@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "7319000";
+  const VERSION = "afef5f8";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1985,6 +1985,112 @@ async function rvLoadFirst(urls) {
   return null;
 }
 
+/* The clock fonts that come with the app, besides Bevan. Each file in fonts/ has only the digits and the colon. */
+const PH_FACES = ["google-sans-flex", "roboto", "inter", "jost", "nunito", "fredoka", "comfortaa", "roboto-slab", "dm-serif-display", "abril-fatface", "oswald", "bebas-neue", "big-shoulders", "orbitron", "space-mono"];
+
+/* ---- the clock in a screenshot of a lock screen ----
+ * Android doesn't tell an app what the phone's own clock looks like, but a picture of it does. Everything here is done on the phone. */
+const PH_SHOT = 540; // the width the picture is made, in pixels
+const PH_CELLS = [36, 48]; // a digit's shape is compared as a grid of this many cells
+const PH_ALIKE = 0.4; // two sets of digits that differ more than this are not the same clock
+
+/* The shape of a part of a picture: how much of each cell is ink. `ink(x, y)` tells whether a pixel is. */
+function phShape(ink, x0, y0, wide, high) {
+  const [w, h] = PH_CELLS, cells = new Float32Array(w * h);
+  let sum = 0;
+  for (let i = 0; i < h; i++) for (let k = 0; k < w; k++) {
+    let n = 0;
+    for (let a = 0; a < 9; a++) if (ink(x0 + Math.floor(((k + ((a % 3) + 0.5) / 3) / w) * wide), y0 + Math.floor(((i + (Math.floor(a / 3) + 0.5) / 3) / h) * high))) n++;
+    sum += cells[i * w + k] = n / 9;
+  }
+  return { cells, mean: sum / cells.length, ratio: wide / high };
+}
+/* How different two shapes are, with their proportions */
+function phUnlike(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.cells.length; i++) sum += Math.abs(a.cells[i] - b.cells[i]);
+  return (0.5 * sum) / a.cells.length / Math.max(0.12, (a.mean + b.mean) / 2) + 0.5 * Math.abs(Math.log(a.ratio / b.ratio));
+}
+/* The shapes of a font's ten digits */
+function phShapes(font) {
+  const size = 200, pen = Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d", { willReadFrequently: true });
+  pen.font = `120px "${font}"`;
+  return [..."0123456789"].map((c) => {
+    pen.clearRect(0, 0, size, size);
+    pen.fillText(c, 40, 150);
+    const { data } = pen.getImageData(0, 0, size, size), ink = (x, y) => data[(y * size + x) * 4 + 3] > 127;
+    let [l, t, r, b] = [size, size, 0, 0];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (ink(x, y)) (l = Math.min(l, x)), (r = Math.max(r, x + 1)), (t = Math.min(t, y)), (b = Math.max(b, y + 1));
+    return r ? phShape(ink, l, t, r - l, b - t) : null;
+  });
+}
+/* The connected parts of what is lighter or darker than a limit, as boxes: { id, l, t, r, b }. `of` has the part of every pixel. */
+function phParts(gray, W, H, limit, light, of) {
+  const above = [0], boxes = [null]; // above: a part that has turned out to belong to another one
+  const root = (i) => { while (above[i] !== i) i = above[i] = above[above[i]]; return i; };
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    if (light ? gray[i] <= limit : gray[i] >= limit) { of[i] = 0; continue; }
+    const up = y ? of[i - W] : 0, left = x ? of[i - 1] : 0;
+    let part = left || up;
+    if (!part) (part = above.length), above.push(part), boxes.push({ l: x, t: y, r: x + 1, b: y + 1 });
+    else if (left && up) { const [a, b] = [root(left), root(up)]; if (a !== b) above[Math.max(a, b)] = Math.min(a, b); part = Math.min(a, b); }
+    of[i] = part;
+    const box = boxes[part];
+    if (x < box.l) box.l = x;
+    if (x >= box.r) box.r = x + 1;
+    box.b = y + 1;
+  }
+  const found = new Map();
+  for (let i = 1; i < above.length; i++) {
+    const id = root(i), box = boxes[i], all = found.get(id);
+    if (!all) found.set(id, { ...box, id });
+    else (all.l = Math.min(all.l, box.l)), (all.t = Math.min(all.t, box.t)), (all.r = Math.max(all.r, box.r)), (all.b = Math.max(all.b, box.b));
+  }
+  return { parts: [...found.values()], root };
+}
+/* Parts that could be a time: three or four of the same height in one row, or two over two */
+function phTimes(parts, W, H) {
+  const like = parts.filter((p) => { const h = p.b - p.t, w = p.r - p.l; return h > 0.035 * H && h < 0.2 * H && w > 0.1 * h && w < 1.35 * h; });
+  const out = [], rowOf = (a, h) => like.filter((p) => Math.abs(p.b - p.t - h) < 0.09 * h && Math.abs(p.b - a.b) < 0.09 * h).sort((p, q) => p.l - q.l);
+  for (const a of like) {
+    const h = a.b - a.t, row = rowOf(a, h);
+    if (row[0] !== a) continue;
+    if (row.length === 3 || row.length === 4) out.push({ digits: row, one: true });
+    if (row.length === 2) for (const b of like) {
+      if (b.t <= a.b - 0.1 * h || b.t >= a.b + 0.9 * h) continue;
+      const under = rowOf(b, h);
+      if (under.length === 2 && under[0] === b && Math.abs(under[0].l + under[1].r - row[0].l - row[1].r) < 0.12 * W) out.push({ digits: [...row, ...under], one: false });
+    }
+  }
+  return out.filter(({ digits }) => Math.abs(Math.min(...digits.map((d) => d.l)) + Math.max(...digits.map((d) => d.r)) - W) < 0.5 * W);
+}
+/* Looks for the clock in a picture. `fonts`: [{ id, font }]. Resolves to { one, height, ids }: the height of a digit as a share of the
+ * picture's width, and the ids of the fonts, the closest first. null if there is none. */
+async function phFindClock(picture, fonts) {
+  const W = PH_SHOT, whole = Math.round((picture.height * W) / picture.width), top = Math.round(0.05 * whole), H = Math.round(0.45 * whole);
+  if (whole < 1.4 * W) return null; // not a phone's screen
+  const pen = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d", { willReadFrequently: true });
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(picture, 0, -top, W, whole);
+  const { data } = pen.getImageData(0, 0, W, H), gray = new Uint8Array(W * H), of = new Int32Array(W * H);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2];
+  const shapes = fonts.map(({ id, font }) => ({ id, digits: phShapes(font) })).filter(({ digits }) => digits.every(Boolean));
+  let best = null;
+  for (let limit = 35; limit < 250; limit += 12) {
+    await new Promise((then) => setTimeout(then)); // the screen goes on meanwhile
+    for (const light of [true, false]) {
+      const { parts, root } = phParts(gray, W, H, limit, light, of);
+      for (const { digits, one } of phTimes(parts, W, whole)) {
+        const seen = digits.map((d) => phShape((x, y) => of[y * W + x] && root(of[y * W + x]) === d.id, d.l, d.t, d.r - d.l, d.b - d.t));
+        const most = digits.length === 4 ? [2, 9, 5, 9] : [9, 5, 9]; // no hour starts with a 3, and no minute with a 6
+        const all = shapes.map((s) => ({ id: s.id, off: seen.reduce((sum, d, i) => sum + Math.min(...s.digits.slice(0, most[i] + 1).map((n) => phUnlike(d, n))), 0) / seen.length })).sort((a, b) => a.off - b.off);
+        if (!best || all[0].off < best.off) best = { off: all[0].off, one, height: digits.map((d) => d.b - d.t).sort((a, b) => a - b)[1] / W, ids: all.map((s) => s.id) };
+      }
+    }
+  }
+  return best && best.off < PH_ALIKE ? best : null;
+}
+
 /* ================================================================== the phone's screens
  * The app and the four lock screen types, from the final design. Both show the same record, cover and arm, so there is one of each
  * and a pose says where they are. Every movement is a number that runs from one value to the next, and the pose follows from those.
@@ -1999,7 +2105,7 @@ const PH_PIVOT = [94, 7];
 const PH_BACK = 6; // degrees past its rest where the arm asks for the song before
 const PH_EDGE = 24; // the strip along the edge of the screen a finger needn't reach
 const PH_ARM_SPIN = 100; // degrees the record turns per degree of the arm in the hand
-const PH_ZOOM = [0.65, 1, 1.4]; // of the lock screen's clock
+const PH_ZOOM = [0.65, 1, 1.4]; // the sizes of the lock screen's clock that could be chosen before it could be dragged
 
 /* The arm's angle for a share of the song. The pivot may stand anywhere outside the grooves. */
 function phArm([px, py], p) {
@@ -2017,13 +2123,16 @@ function phShare([px, py], angle) {
   return (RV_GEO.grooveOuter - r) / (RV_GEO.grooveOuter - RV_GEO.grooveInner);
 }
 
-/* The clock is like the one on a Samsung lock screen: hours over minutes, with the date below */
+/* The clock has hours over minutes, like the one on a Samsung, or both in one line. The date is below. */
 const PH_CLOCK = { width: 118, height: 150, digit: 67.5, widest: 57, day: 33 };
-/* Where everything is on lock screen type i (0 to 2) with a clock of size z. Everything makes room for the clock.
+const phClock = (one) => (one ? { width: 270, height: PH_CLOCK.digit } : PH_CLOCK);
+const phLargest = (one) => (one ? 1.15 : 1.4), PH_SMALLEST = 0.5;
+/* Where everything is on lock screen type i (0 to 2) with a clock of size z, in one line or two. Everything makes room for the clock.
  * clock: [left, top, width, size] */
-function phLock(up, i, z) {
-  if (!up) z = Math.min(z, 1.2); // or there is no room below it
-  const middle = (height) => (360 - height) / 2, tall = PH_CLOCK.height * z + PH_CLOCK.day;
+function phLock(up, i, z, one) {
+  const { width, height } = phClock(one);
+  if (!up) z = Math.min(z, one ? [0.7, 0.65, 1.15][i] : 1.2); // or there is no room for it beside the vinyl, or below it
+  const middle = (height) => (360 - height) / 2, tall = height * z + PH_CLOCK.day;
   const L = { pivot: PH_PIVOT };
   if (up) {
     const under = 85 + tall, wide = (593 - under) / 1.66;
@@ -2044,11 +2153,11 @@ function phLock(up, i, z) {
   const side = (560 - 95.2) / 1.66;
   L.away = [-side - 60, middle(side), side];
   if (i === 0) {
-    const wide = Math.max(110, PH_CLOCK.width * z), x = 66 + wide, s = Math.min(312, 520 - x);
+    const wide = Math.max(110, width * z), x = 66 + wide, s = Math.min(312, 520 - x);
     Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200] });
   } else if (i === 1) {
     const x = 560, s = (x - 95.2) / 1.66, y = middle(tall + 78);
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, Math.max(110, PH_CLOCK.width * z), z], song: [x, y + tall + 12, 19, 176] });
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, Math.max(110, width * z), z], song: [x, y + tall + 12, 19, 176] });
   } else {
     const y = middle(tall + 48);
     Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
@@ -2164,7 +2273,7 @@ function phDigits(font) {
   const pen = Object.assign(document.createElement("canvas"), { width: 200, height: 150 }).getContext("2d", { willReadFrequently: true });
   pen.font = `100px "${font}"`;
   const tall = pen.measureText("0").actualBoundingBoxAscent || 70, all = {};
-  for (const c of "0123456789") {
+  for (const c of "0123456789:") {
     const { actualBoundingBoxLeft: l, actualBoundingBoxRight: r } = pen.measureText(c), wide = l + r;
     pen.clearRect(0, 0, 200, 150);
     pen.fillText(c, 20 + l, 20 + tall);
@@ -2178,31 +2287,39 @@ function phDigits(font) {
       right.push(a < 0 ? 0.4 : Math.max(0, (20 + wide - 1 - b) / tall));
     }
     all[c] = { l, wide, left, right, ink: ink / 24 / wide };
+    if (c === ":") { const m = pen.measureText(c); all[c].middle = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2; }
   }
   // The space between two digits looks the same when there is as much room between their sides on average, not between their boxes. A 1
   // has little ink there, so it goes closer. Two zeros give the measure, and in a thin font they are further apart.
   const room = (a, b, gap) => a.right.reduce((sum, r, i) => sum + Math.min(0.3, r + b.left[i] + gap), 0) / 24;
   const apart = 0.16 - 0.14 * Math.min(0.7, all[0].ink), wanted = room(all[0], all[0], apart);
-  const gap = (a, b) => { let g = 0.8 * apart; while (g < 0.15 && room(all[a], all[b], g) < wanted) g += 0.005; return g * tall; };
-  const digits = { tall, all, gap, widest: Math.max(...Object.values(all).map((d) => d.wide)) };
+  const gap = (a, b) => { if (a === ":" || b === ":") return 2 * apart * tall; let g = 0.8 * apart; while (g < 0.15 && room(all[a], all[b], g) < wanted) g += 0.005; return g * tall; };
+  const digits = { tall, all, gap, widest: Math.max(...[..."0123456789"].map((c) => all[c].wide)) };
   if ([...document.fonts].some((f) => f.family.replace(/"/g, "") === font && f.status === "loaded")) PH_DIGITS.set(font, digits);
   return digits;
 }
-/* Draws hours over minutes in the svg `el`, each line in the middle, all digits as high as Samsung's */
-function phFace(el, hours, minutes, font) {
-  const { width, height, digit, widest } = PH_CLOCK, { tall, all, gap, widest: most } = phDigits(font);
-  const size = digit / tall, narrow = Math.min(1, widest / (size * most));
+/* Draws the time in the svg `el`, hours over minutes or both in one line, each line in the middle and all digits as high as Samsung's.
+ * Returns how wide it is. */
+function phFace(el, hours, minutes, font, one) {
+  const { digit, widest } = PH_CLOCK, { width, height } = phClock(one), { tall, all, gap, widest: most } = phDigits(font);
+  const size = digit / tall, rows = one ? [`${hours}:${minutes}`] : [hours, minutes];
+  const lines = rows.map((row) => { const digits = [...row], gaps = digits.map((c, i) => (i ? gap(digits[i - 1], c) : 0)); return { digits, gaps, long: size * digits.reduce((sum, c, i) => sum + gaps[i] + all[c].wide, 0) }; });
+  const narrow = Math.min(1, widest / (size * most), one ? width / lines[0].long : 1);
   el.style.fontFamily = `"${font}"`;
-  el.innerHTML = [hours, minutes].map((row, y) => {
-    const digits = [...row], gaps = digits.map((c, i) => (i ? gap(digits[i - 1], c) : 0));
-    let x = width / 2 - (narrow * size * digits.reduce((sum, c, i) => sum + gaps[i] + all[c].wide, 0)) / 2;
+  el.setAttribute("width", width);
+  el.setAttribute("height", height);
+  el.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  el.innerHTML = lines.map(({ digits, gaps, long }, y) => {
+    let x = width / 2 - (narrow * long) / 2;
     return digits.map((c, i) => {
       x += narrow * size * gaps[i];
       const at = x + narrow * size * all[c].l;
       x += narrow * size * all[c].wide;
-      return `<text font-size="${(100 * size).toFixed(2)}" transform="translate(${at.toFixed(2)} ${y ? height : digit}) scale(${narrow.toFixed(4)} 1)">${c}</text>`;
+      // The colon belongs to the small letters in most fonts. Here it is halfway up the digits.
+      return `<text font-size="${(100 * size).toFixed(2)}" transform="translate(${at.toFixed(2)} ${(c === ":" ? digit / 2 + size * all[c].middle : y ? height : digit).toFixed(2)}) scale(${narrow.toFixed(4)} 1)">${c}</text>`;
     }).join("");
   }).join("");
+  return narrow * Math.max(...lines.map((l) => l.long));
 }
 
 const PH_ICONS = {
@@ -2214,7 +2331,7 @@ const PH_ICONS = {
   lyrics: '<path d="M4 6h16M4 11h11M4 16h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', out: '<path d="M8 16L17 7M9.500 7H17v7.500"/>', up: '<path d="M6 14.5l6-6 6 6"/>',
   disc: '<circle cx=12 cy=12 r=9 /><circle cx=12 cy=12 r=2.6 />', find: '<circle cx=10.500 cy=10.500 r=6 /><path d="M15 15l5 5"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx=15 cy=7 r=2.200 /><circle cx=9 cy=17 r=2.200 />',
-  photo: '<rect x=3 y=4 width=18 height=16 rx=2 /><path d="M4 17l5-5 4 4 3-3 4 4"/>', check: '<path d="M5 12.5l4.6 4.6L19 7.5" stroke-width=2.4 />',
+  photo: '<rect x=3 y=4 width=18 height=16 rx=2 /><path d="M4 17l5-5 4 4 3-3 4 4"/>', lines: '<path d="M4 8.500h16M7 15.500h10"/>', check: '<path d="M5 12.5l4.6 4.6L19 7.5" stroke-width=2.4 />',
 };
 const phIcon = (name, size = 24) => `<svg viewBox="0 0 24 24" width=${size} height=${size} aria-hidden=true>${PH_ICONS[name]}</svg>`;
 const phEl = (html) => {
@@ -2224,6 +2341,7 @@ const phEl = (html) => {
 };
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
+const PH_XIAOMI = /xiaomi|redmi|poco/i;
 function createPhoneUI(engine) {
   const player = Spicetify.Player;
   const phone = window.Phone;
@@ -2259,14 +2377,16 @@ function createPhoneUI(engine) {
       <a class=credit>Data provided by Discogs</a>
       <div class="page options" role=dialog aria-label=Settings><h2>Settings</h2>
         <div class=set>Lock screen<div data-key=lock><button value=1>On</button><button value=0>Off</button></div></div>
-        <div class=set>Clock size<button class=font>Change its font</button><div data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></div></div>
+        <div class=set>Clock on the lock screen<div><button class=change>Change</button></div></div>
         <div class=set>Lyrics<div data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
-      <div class="page fonts" role=dialog aria-label="Clock font"><h2>Clock font</h2><div class=samples></div><p class=small>Looking for the fonts on this phone…</p>
-        <button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
+      <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
+        <button class=frame><svg class=face></svg><span class=day></span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
+        <div class=strip role=group aria-label="Font of the clock"></div>
+        <button class=shot>${phIcon("photo", 20)}Match a screenshot</button><button class=use>Done</button><a class=credit>Data provided by Discogs</a></div>
       <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
         <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
         <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
@@ -2275,6 +2395,7 @@ function createPhoneUI(engine) {
       <div class=setup><h1>Spinyl</h1><p>The real record of the album you play, spinning with the music.</p>
         <div class=step data-step=listener><b>See what Spotify plays</b><span>Turn on notification access for Spinyl. Android only tells apps with that access what is playing. Spinyl reads nothing else from your notifications.</span><button>Turn on</button><button class=blocked>It's greyed out</button></div>
         <div class=step data-step=overlay><b>Show the lock screen</b><span>Let Spinyl appear on top of other apps, so it can open when the screen turns off.</span><button>Turn on</button></div>
+        <div class=step data-step=xiaomi hidden><b>Allow it on your Xiaomi</b><span>Turn on “Show on Lock screen” and “Display pop-up windows while running in the background”. Without them the lock screen can't open.</span><button>Open</button></div>
         <div class=step data-step=token><b>Find more records</b><span>Add a free Discogs token. Without it only the Cover Art Archive is searched, and far fewer albums have a photo there.</span><button>Add token</button></div>
         <button class=done>Start</button></div>
     </div>
@@ -2362,8 +2483,14 @@ function createPhoneUI(engine) {
   let albumShown = ""; // the album whose cover is on screen
   let photoSeen = "";
   let zoom = 1;
+  let topRoom = 0;
   let up = true; // whether the lock screen is upright
   const look = (key, other) => settings.get("phone-" + key) || other;
+  // The lock screen's clock: how large, and whether it is in one line. Dragging and tapping it moves these two, for the picture of it in the app.
+  const inOne = () => settings.get("phone-clock-lines") === "1";
+  const sizeOf = () => Math.max(PH_SMALLEST, Math.min(phLargest(inOne()), +settings.get("phone-clock-size") || PH_ZOOM[look("clock", 1)] || 1));
+  jump("size", sizeOf());
+  jump("one", +inOne());
   jump("vinyl", 0);
   jump("armed", 0);
   for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
@@ -2458,8 +2585,8 @@ function createPhoneUI(engine) {
     return q;
   }
   function poseLock(at, high) {
-    const p = at, e = value("type"), z = PH_ZOOM[look("clock", 1)] || 1;
-    const [a, b] = [phLock(up, type.from, z), phLock(up, type.to, z)], mid = type.at?.up === up ? type.at : null;
+    const p = at, e = value("type"), z = sizeOf(), one = inOne();
+    const [a, b] = [phLock(up, type.from, z, one), phLock(up, type.to, z, one)], mid = type.at?.up === up ? type.at : null;
     if (a.song && mid?.song) a.song = mid.song;
     const was = mid || { record: centered(a.record, up), pivot: a.pivot, cover: centered(a.cover || a.away, up), covered: +!!a.cover, angle: phArm(a.pivot, p) };
     return {
@@ -2468,12 +2595,17 @@ function createPhoneUI(engine) {
       bare: up ? 0 : 1, covered: phMix(was.covered, +!!b.cover, e), angle: phMix(was.angle, phArm(b.pivot, p), e),
     };
   }
+  /* Where the first lock screen has its clock and its vinyl, also on the way from two lines to one */
+  function clockPose() {
+    const z = value("size"), [two, one] = [phLock(true, 0, z, false), phLock(true, 0, z, true)], k = value("one");
+    return { z, k, record: phMix(two.record, one.record, k), clock: two.clock, tall: z * phMix(PH_CLOCK.height, PH_CLOCK.digit, k) + PH_CLOCK.day };
+  }
   function poseApp(at, high) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(PH_APP[look("lyrics", "edge")], false);
     const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
     const cover = fits(PH_APP.cover), [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
-    const record = phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), beside, r), p = phMix(at, -0.3, off);
+    const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
@@ -2504,6 +2636,9 @@ function createPhoneUI(engine) {
     world.style.transform = `rotate(${q.turn.toFixed(3)}deg) scale(${scale})`;
     for (const [el, size] of [[app, "translate(-50%,-50%) "], [lock, "translate(-50%,-50%) "]]) el.style.transform = `${size}scale(${scale})`;
     lyr.style.transform = `translate(-50%,-50%) rotate(${90 * value("way")}deg) scale(${scale})`;
+    // What is at the top goes further down where a camera would be over it
+    const low = up ? Math.max(0, (topRoom - (innerHeight - 780 * scale) / 2) / scale - 42).toFixed(1) : "0";
+    if (root.dataset.low !== low) (root.dataset.low = low), root.style.setProperty("--low", `${low}px`);
     lock.classList.toggle("side", !up);
     lock.style.width = up ? "360px" : "780px";
     lock.style.height = up ? "780px" : "360px";
@@ -2654,15 +2789,15 @@ function createPhoneUI(engine) {
     return arriving;
   }
   function drawApp({ r = 0, h = 0, set = 0 }) {
-    const upright = 1 - PH_EASE(r / 0.4), key = value("key"), fonts = value("fonts"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
+    const upright = 1 - PH_EASE(r / 0.4), key = value("key"), clocks = value("clock"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
     // The words, and the main screen on the way back, are drawn before they can be seen. Drawn only then, they stopped everything for a moment.
     const early = (op, soon) => Math.max(op, soon || ready ? 0.004 : 0);
     show($(".main", app), song ? early(upright * first(h) * first(set), r > 0 && r < 1) : 0);
     show($(".soft", app), song ? upright * first(h) * first(set) : 0);
     show($(".empty", app), !song && !setupOpen ? upright * first(h) * first(set) * first(key) : 0);
     show($(".pick", app), later(h));
-    show($(".options", app), PH_EASE((set - 0.62) / 0.38) * first(key) * first(fonts));
-    show($(".fonts", app), later(fonts));
+    show($(".options", app), PH_EASE((set - 0.62) / 0.38) * first(key) * first(clocks) * (sheet === "clock" && atStart ? 0 : 1));
+    drawFrame(later(clocks));
     show($(".key", app), later(key));
     show($(".setup", app), first(key));
     // While choosing, the link is there for every photo from Discogs on the screen, also behind another one
@@ -2687,6 +2822,28 @@ function createPhoneUI(engine) {
     show(lyr, early(PH_EASE((r - 0.6) / 0.4), r > 0));
   }
 
+  /* ---- the picture of the lock screen's clock, to drag and tap ---- */
+  const frameEl = $(".clock .frame", app), pull = $(".clock .pull", app), turn = $(".clock .turn", app), ring = $(".clock .ring", app), shownFace = $(".clock .face", app), shownDay = $(".clock .day", app);
+  let faceLong = 0, dayLong = 0, atStart = false;
+  function drawFrame(op) {
+    show($(".clock", app), op);
+    if (op <= 0.004) return;
+    const { z, k, record, clock: [, top], tall } = clockPose(), wide = Math.max(faceLong * z, dayLong) + 36, box = phClock(k >= 0.5);
+    if (shownFace.dataset.one !== String(k >= 0.5)) drawClock();
+    frameEl.style.transform = `translate(${(180 - wide / 2).toFixed(2)}px,${top - 14}px)`;
+    frameEl.style.width = `${wide.toFixed(2)}px`;
+    frameEl.style.height = `${(tall + 24).toFixed(2)}px`;
+    // One layout goes, and the other comes
+    shownFace.style.opacity = PH_EASE(Math.abs(2 * k - 1)).toFixed(3);
+    shownFace.style.transform = `translate(${((wide - box.width * z) / 2).toFixed(2)}px,14px) scale(${z.toFixed(4)})`;
+    shownDay.style.transform = `translate(${((wide - dayLong) / 2).toFixed(2)}px,${(tall - PH_CLOCK.day + 21).toFixed(2)}px)`;
+    turn.style.transform = `translate(${(180 - wide / 2 - 26).toFixed(2)}px,${(top + tall - 16).toFixed(2)}px)`;
+    turn.firstChild.innerHTML = k < 0.5 ? '<rect x=1.500 y=7.500 width=21 height=9 rx=2 />' : '<rect x=4 y=2 width=16 height=8 rx=2 /><rect x=4 y=14 width=16 height=8 rx=2 />'; // what a tap on it makes
+    pull.style.transform = `translate(${(180 + wide / 2 - 26).toFixed(2)}px,${(top + tall - 16).toFixed(2)}px)`;
+    show(ring, song ? 0 : 1);
+    place(ring, record, 300);
+  }
+
   /* ---- the lock screen's text ---- */
   const face = $(".face", lock), dayEl = $(".day", lock), songs = all(".song", lock), nameEl = $(".name", lock);
   const put = (el, x, y, width, op, size = 1) => {
@@ -2696,8 +2853,9 @@ function createPhoneUI(engine) {
     el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${size.toFixed(4)})`;
   };
   function putClock([x, y, width, size], op) {
-    put(face, x + (width - PH_CLOCK.width * size) / 2, y, PH_CLOCK.width, op, size);
-    put(dayEl, x, y + PH_CLOCK.height * size + 7, width, op);
+    const box = phClock(inOne());
+    put(face, x + (width - box.width * size) / 2, y, box.width, op, size);
+    put(dayEl, x, y + box.height * size + 7, width, op);
   }
   function putSong(el, at, op) {
     if (op <= 0.004) return show(el, 0);
@@ -2726,9 +2884,10 @@ function createPhoneUI(engine) {
     });
     const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
     name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
+    // Upright the link stays at the top. Sideways it is below the song's name, which each type has somewhere else.
     const credit = $(".credit", lock);
-    if (k > 0.5) credit.classList.toggle("narrow", up && t === 2); // beside the big vinyl there is only room for two short lines
-    credit.style.opacity = f === t ? "" : 0;
+    if (k > 0.5) credit.dataset.type = t;
+    credit.style.opacity = f === t || up ? "" : 0;
   }
   function next() {
     to((type.to + 1) % 3);
@@ -3331,14 +3490,15 @@ function createPhoneUI(engine) {
     else if (sheet === "list" && worn) go("pick" + worn.crate, turnTo(worn), 800), go("crate", worn.crate, 800); // left without a change
     sheet = name;
     go("list", name === "list" ? 1 : 0, 800);
-    go("options", name === "options" || name === "fonts" || (name === "key" && !setupOpen) ? 1 : 0, 900);
-    go("fonts", name === "fonts" ? 1 : 0, 700);
+    go("options", name === "options" || name === "clock" || (name === "key" && !setupOpen) ? 1 : 0, 900);
+    go("clock", name === "clock" ? 1 : 0, 700);
+    $(".clock", app).inert = name !== "clock";
     go("key", name === "key" ? 1 : 0, 700);
     if (name !== "key") $("input").blur();
     drawOptions();
   }
   const closeAll = () => { if (sheet) openSheet(null); };
-  const goBack = () => openSheet(sheet === "fonts" || (sheet === "key" && !setupOpen) ? "options" : null);
+  const goBack = () => openSheet((sheet === "clock" && !atStart) || (sheet === "key" && !setupOpen) ? "options" : null);
   $(".choose").addEventListener("click", () => openSheet("list"));
   $(".gear").addEventListener("click", () => openSheet("options"));
   for (const b of all(".page > .close")) b.addEventListener("click", goBack);
@@ -3601,14 +3761,14 @@ function createPhoneUI(engine) {
 
   /* The settings */
   function drawOptions() {
-    for (const group of all(".set > div")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver", search: "wifi" }[key]);
+    for (const group of all(".set > [data-key]")) {
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { lyrics: "edge", arm: "silver", search: "wifi" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
     lyr.classList.toggle("edge", look("lyrics", "edge") === "edge");
   }
-  for (const group of all(".set > div")) group.addEventListener("click", ({ target: { value } }) => {
+  for (const group of all(".set > [data-key]")) group.addEventListener("click", ({ target: { value } }) => {
     if (!value) return;
     const { key } = group.dataset;
     if (key === "lock") return phone.send("lock", value === "1");
@@ -3632,16 +3792,22 @@ function createPhoneUI(engine) {
   /* ---- the first start ---- */
   let setupOpen = false;
   function drawSetup() {
-    const token = !!settings.get("token"), done = { listener: has.listener, overlay: has.overlay && has.lock, token };
+    const token = !!settings.get("token"), done = { listener: has.listener, overlay: has.overlay && has.lock, xiaomi: !!settings.get("phone-xiaomi"), token };
+    $("[data-step=xiaomi]").hidden = !PH_XIAOMI.test(has.brand);
     setupOpen = mode === "app" && (!has.listener || !settings.get("phone-started"));
     root.classList.toggle("starting", setupOpen);
     for (const s of all(".step")) s.classList.toggle("ok", done[s.dataset.step]);
     $(".done").disabled = !has.listener;
   }
-  for (const s of all(".step")) s.querySelector("button").addEventListener("click", () => (s.dataset.step === "token" ? openSheet("key") : phone.send(s.dataset.step === "overlay" ? "lock" : "listener", true)));
+  const steps = {
+    listener: () => phone.send("listener", true), overlay: () => phone.send("lock", true), token: () => openSheet("key"),
+    // Whether they are on can't be read, so the step counts as done once they were opened
+    xiaomi: () => { settings.set("phone-xiaomi", "1"); phone.send("xiaomi"); drawSetup(); },
+  };
+  for (const s of all(".step")) s.querySelector("button").addEventListener("click", steps[s.dataset.step]);
   // Android keeps this access from apps that didn't come from a store until it is allowed on the app's own page
   $(".blocked").addEventListener("click", () => { phone.send("appInfo"); });
-  $(".done").addEventListener("click", () => { settings.set("phone-started", "1"); drawSetup(); draw(); });
+  $(".done").addEventListener("click", () => { settings.set("phone-started", "1"); drawSetup(); if (has.overlay && has.lock) openClock(true); else draw(); });
   for (const b of all(".open")) b.addEventListener("click", () => phone.send("spotify"));
   $(".enter").addEventListener("click", () => phone.send("spinyl")); // after the fingerprint or the PIN
   for (const a of all(".credit")) a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); phone.send("open", a.dataset.url); });
@@ -3663,37 +3829,118 @@ function createPhoneUI(engine) {
   });
   root.addEventListener("pointercancel", () => { touch = null; });
 
-  /* ---- the clock's font: Spinyl's own, or one that is on the phone ---- */
-  let clockFont = "Bevan", fontsKnown = false;
+  /* ---- the clock: its font, its size, and one line or two ---- */
+  let clockFont = "Bevan", fontsAsked = false;
+  // "" is Bevan, own: comes with the app, text is the font of the phone's own texts, and all others are on the phone
   const fontOf = async (id) => {
-    const name = "phone " + id;
-    if (![...document.fonts].some((f) => f.family.replace(/"/g, "") === name)) document.fonts.add(await new FontFace(name, `url("/font/clock?id=${encodeURIComponent(id)}")`).load());
+    if (!id) return "Bevan";
+    const name = "phone " + id, url = id.startsWith("own:") ? `fonts/clock-${id.slice(4)}.woff2` : id === "text" ? "/font/text" : `/font/clock?id=${encodeURIComponent(id)}`;
+    if (![...document.fonts].some((f) => f.family.replace(/"/g, "") === name)) document.fonts.add(await new FontFace(name, `url("${url}")`).load());
     return name;
   };
+  const strip = $(".strip"), samples = () => [...strip.children];
   async function wearFont() {
-    const id = settings.get("phone-clock-font");
-    clockFont = (id && (await fontOf(id).catch(() => null))) || "Bevan";
-    await document.fonts.load(`100px "${clockFont}"`).catch(() => {});
+    const id = settings.get("phone-clock-font") || "";
+    let worn = id, font = await fontOf(id).catch(() => null);
+    if (!font) (worn = id === "text" ? "own:roboto" : ""), (font = await fontOf(worn).catch(() => "Bevan")); // not on this phone
+    await document.fonts.load(`100px "${font}"`).catch(() => {});
+    if (id !== (settings.get("phone-clock-font") || "")) return; // another one was chosen meanwhile
+    clockFont = font;
     face.dataset.t = "";
     drawClock();
-    for (const b of all(".fonts button.sample")) b.setAttribute("aria-pressed", String(b.value === (id || "")));
+    for (const b of samples()) b.setAttribute("aria-pressed", String(b.value === worn));
+    draw();
   }
   function sample(id, name, font) {
-    const b = phEl(`<button class=sample><svg width=${PH_CLOCK.width} height=${PH_CLOCK.height} viewBox="0 0 ${PH_CLOCK.width} ${PH_CLOCK.height}"></svg><span></span></button>`), now = new Date();
+    const b = phEl("<button class=sample><svg></svg></button>");
     b.value = id;
-    $("span", b).textContent = name;
-    phFace($("svg", b), ...[now.getHours(), now.getMinutes()].map((n) => String(n).padStart(2, "0")), font);
+    b.ariaLabel = name;
+    b.font = font;
     b.addEventListener("click", () => { settings.set("phone-clock-font", id); wearFont(); });
     return b;
   }
-  $(".font").addEventListener("click", () => { openSheet("fonts"); if (!fontsKnown) phone.send("fonts"); });
+  const drawSamples = (some = samples()) => { for (const b of some) phFace($("svg", b), ...timeNow(), b.font); };
+  const toWorn = () => { const b = samples().find((b) => b.ariaPressed === "true"); if (b) strip.scrollLeft = b.offsetLeft - 180 + b.offsetWidth / 2; };
+  async function fillStrip() {
+    const own = ["", ...PH_FACES.map((name) => "own:" + name)], fonts = await Promise.all(own.map((id) => fontOf(id).catch(() => null)));
+    await document.fonts.load('100px "Bevan"').catch(() => {});
+    strip.replaceChildren(...own.map((id, i) => fonts[i] && sample(id, `Font ${i + 1}`, fonts[i])).filter(Boolean));
+  }
+  let filled = null;
+  async function openClock(start = false) {
+    atStart = start;
+    jump("size", sizeOf());
+    jump("one", +inOne());
+    openSheet("clock");
+    await (filled ||= fillStrip());
+    if (!fontsAsked) (fontsAsked = true), phone.send("fonts");
+    drawSamples();
+    await wearFont();
+    toWorn();
+  }
+  function setLines(one, time = 600) {
+    settings.set("phone-clock-lines", one ? "1" : "2");
+    go("one", +one, time);
+    go("size", sizeOf(), time);
+  }
+  $(".change").addEventListener("click", () => openClock());
+  $(".use").addEventListener("click", goBack);
+  frameEl.tabIndex = -1; // the button at its corner does the same
+  frameEl.ariaHidden = "true";
+  for (const b of [frameEl, turn]) b.addEventListener("click", () => setLines(!inOne()));
+  // The corner stays under the finger, and the clock grows from the middle of its upper edge
+  let pulled = null;
+  const setSize = (z) => { settings.set("phone-clock-size", Math.max(PH_SMALLEST, Math.min(phLargest(inOne()), z)).toFixed(3)); jump("size", sizeOf()); };
+  const reach = (e) => { const b = app.getBoundingClientRect(), k = b.width / 360; return Math.hypot((e.clientX - b.left) / k - 180, (e.clientY - b.top) / k - 85); };
+  pull.addEventListener("pointerdown", (e) => { if (!e.isPrimary) return; pull.setPointerCapture(e.pointerId); pulled = { size: sizeOf(), from: reach(e) }; });
+  pull.addEventListener("pointermove", (e) => { if (pulled && e.isPrimary) setSize((pulled.size * reach(e)) / pulled.from); });
+  for (const end of ["pointerup", "pointercancel"]) pull.addEventListener(end, () => { pulled = null; });
+  pull.addEventListener("keydown", (e) => { const by = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key]; if (by) e.preventDefault(), setSize(sizeOf() + by); });
+
+  /* A screenshot of the phone's own lock screen sets all three. It stays on the phone. */
+  const shot = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true }), match = $(".clock .shot");
+  root.append(shot);
+  match.addEventListener("click", () => shot.click());
+  shot.addEventListener("change", async () => {
+    const file = shot.files[0];
+    shot.value = "";
+    if (!file) return;
+    match.disabled = true;
+    try {
+      const picture = await createImageBitmap(file), found = await phFindClock(picture, samples().map((b) => ({ id: b.value, font: b.font })));
+      picture.close();
+      if (!found) return phone.onNote("No clock found in that picture");
+      settings.set("phone-clock-size", ((found.height * innerWidth) / (app.getBoundingClientRect().width / 360) / PH_CLOCK.digit).toFixed(3));
+      settings.set("phone-clock-font", found.ids[0]);
+      setLines(found.one);
+      const now = new Map(samples().map((b) => [b.value, b]));
+      strip.prepend(...found.ids.map((id) => now.get(id)).filter(Boolean)); // the closest first
+      await wearFont();
+      strip.scrollTo({ left: 0, behavior: "smooth" });
+    } catch { phone.onNote("That picture can't be read"); } finally { match.disabled = false; }
+  });
+
+  /* Before anything was chosen, the clock is a guess from who made the phone. Once Spinyl was started it is never changed. */
+  function guessClock() {
+    if (!has.brand || settings.get("phone-started") || settings.get("phone-clock-lines") || settings.get("phone-clock-font")) return;
+    const own = /samsung/i.test(has.brand) || PH_XIAOMI.test(has.brand), pixel = /google/i.test(has.brand);
+    settings.set("phone-clock-font", own ? "text" : pixel ? "own:google-sans-flex" : "own:roboto");
+    settings.set("phone-clock-lines", pixel ? "2" : "1");
+    wearFont();
+  }
 
   /* ---- time ---- */
+  const timeNow = () => {
+    const now = new Date(), minutes = String(now.getMinutes()).padStart(2, "0");
+    return [has.h24 ? String(now.getHours()).padStart(2, "0") : String(now.getHours() % 12 || 12), minutes];
+  };
   function drawClock() {
-    const now = new Date(), hours = has.h24 ? now.getHours() : now.getHours() % 12 || 12, minutes = String(now.getMinutes()).padStart(2, "0");
-    const h = has.h24 ? String(hours).padStart(2, "0") : String(hours), day = now.toLocaleDateString(navigator.language, { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
-    if (face.dataset.t !== h + minutes) (face.dataset.t = h + minutes), phFace(face, h, minutes, clockFont);
-    if (dayEl.textContent !== day) dayEl.textContent = day;
+    const [h, m] = timeNow(), day = new Date().toLocaleDateString(navigator.language, { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
+    const one = inOne(), t = h + m + one;
+    if (face.dataset.t !== t) (face.dataset.t = t), phFace(face, h, m, clockFont, one), (shownFace.dataset.one = ""), drawSamples();
+    if (dayEl.textContent !== day) dayEl.textContent = shownDay.textContent = day, (shownFace.dataset.one = "");
+    const shows = value("one") >= 0.5;
+    if (sheet === "clock" && shownFace.dataset.one !== String(shows)) (shownFace.dataset.one = shows), (faceLong = phFace(shownFace, h, m, clockFont, shows)), (dayLong = shownDay.offsetWidth), draw();
   }
   setInterval(drawClock, 1000);
   drawClock();
@@ -3704,17 +3951,20 @@ function createPhoneUI(engine) {
   Object.assign(phone, {
     /* The fonts on the phone, one after the other, as some are large. Those without digits are left out. */
     async setFonts(list) {
-      fontsKnown = true;
-      const box = $(".samples");
-      box.replaceChildren(sample("", "Spinyl", "Bevan"));
+      await filled;
       const pen = document.createElement("canvas").getContext("2d"), wide = (font) => { pen.font = font; return pen.measureText("0123456789").width; };
-      for (const { id, name } of list) {
+      for (const { id, name } of [{ id: "text", name: "The phone's own font" }, ...list]) {
         const font = await fontOf(id).catch(() => null);
-        if (font && wide(`90px "${font}", monospace`) === wide(`90px "${font}", serif`)) box.append(sample(id, name.replace(/[-_]+/g, " "), font));
+        if (!font || wide(`90px "${font}", monospace`) !== wide(`90px "${font}", serif`)) continue;
+        const b = sample(id, name.replace(/[-_]+/g, " "), font);
+        b.ariaPressed = String(id === settings.get("phone-clock-font"));
+        if (id === "text") strip.firstChild.after(b); else strip.append(b);
+        drawSamples([b]);
+        if (b.ariaPressed === "true") toWorn();
       }
-      $(".fonts .small").textContent = box.children.length > 1 ? "Pick the one that looks like your lock screen's clock." : "No other fonts were found on this phone.";
-      wearFont();
     },
+    /* How far the camera comes down from the top, in the page's pixels */
+    setRoom(room) { topRoom = room; resized(); },
     onNote(text) {
       const el = $(".toast");
       el.textContent = text;
@@ -3726,6 +3976,7 @@ function createPhoneUI(engine) {
     setPhone(now) {
       has = { ...has, ...now };
       if ("wifi" in now && now.wifi !== phone.wifi) { phone.wifi = now.wifi; engine.networkChanged(); if (sheet === "list") fillList(); }
+      guessClock();
       drawOptions();
       drawSetup();
       drawClock();
@@ -3738,7 +3989,7 @@ function createPhoneUI(engine) {
       if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0 }; jump("type", 0); touch = null; }
       if (now !== mode) {
         closeAll();
-        for (const name of ["list", "options", "fonts", "key", "lyrics"]) jump(name, 0);
+        for (const name of ["list", "options", "clock", "key", "lyrics"]) jump(name, 0);
         if (carried) (carried = null), jump("photo", 1);
         lyricsAre(false);
       }

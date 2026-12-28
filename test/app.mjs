@@ -1,5 +1,5 @@
 // What the app does, in a browser: node test/app.mjs
-import { open } from "./page.mjs";
+import { open, file } from "./page.mjs";
 let bad = 0;
 const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
 const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
@@ -30,8 +30,9 @@ async function start() {
   await o.ui(() => Phone.back());
   await o.wait(700);
   await o.ui(() => Phone.setPhone({ listener: true, overlay: true, lock: true }));
-  await o.page.click(".done");
-  await o.wait(500);
+  await o.page.click(".done"); await o.wait(1000);
+  ok("then the clock can be changed", await visible(o, ".clock"));
+  await o.page.click(".clock .use"); await o.wait(900);
   ok("then nothing is playing", (await visible(o, ".empty")) && !(await visible(o, ".setup")) && !(await visible(o, ".main")));
   await shot(o, "nothing");
   await o.play("a");
@@ -154,23 +155,13 @@ async function controls() {
   await o.page.click(".mine"); await o.wait(2500);
   ok("and can be removed", (await o.ui(() => __realVinyl.ui.engine.getState().source)) !== "own");
   await o.page.click(".gear"); await o.wait(1200);
-  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Normal,Big vinyl,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
+  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Big vinyl,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
   await shot(o, "settings");
   const wide = await o.page.$$eval(".set button", (l) => Math.max(...l.map((b) => b.getBoundingClientRect().right)));
   ok("all words are on the screen", wide <= 356, wide);
-  await o.page.click(".set button[value=graphite]"); await o.page.click(".set button[value='2']"); await o.page.click("[data-key=lock] button[value='1']"); await o.wait(500);
-  ok("a tap on a word changes it", await o.ui(() => localStorage.getItem("real-vinyl:phone-arm") === "graphite" && localStorage.getItem("real-vinyl:phone-clock") === "2") && (await last(o, "lock"))?.value === true);
+  await o.page.click(".set button[value=graphite]"); await o.page.click("[data-key=lock] button[value='1']"); await o.wait(500);
+  ok("a tap on a word changes it", await o.ui(() => localStorage.getItem("real-vinyl:phone-arm") === "graphite") && (await last(o, "lock"))?.value === true);
   await shot(o, "settings-2");
-  await o.page.click(".set .font"); await o.wait(900);
-  ok("the clock's fonts are asked for", !!(await last(o, "fonts")) && (await visible(o, ".fonts")));
-  await o.ui(() => Phone.setFonts([{ id: "inter-latin.woff2", name: "Clock-One" }, { id: "letters", name: "Letters" }, { id: "gone", name: "Gone" }, { id: "figtree-latin.woff2", name: "A_Clock_with_a_very_long_name" }])); await o.wait(500);
-  const fonts = () => o.page.$$eval(".sample", (l) => l.map((b) => b.textContent.replace(/\d+/, "") + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join());
-  ok("only those with digits are shown", (await fonts()) === "Spinyl*,Clock One,A Clock with a very long name", await fonts());
-  await shot(o, "clock-fonts");
-  await o.page.click(".sample:nth-child(2)"); await o.wait(400);
-  ok("a tap on one puts it on the clock", (await fonts()).includes("Clock One*") && (await o.ui(() => document.querySelector(".face").style.fontFamily.includes("inter-latin") && localStorage.getItem("real-vinyl:phone-clock-font") === "inter-latin.woff2")), await fonts());
-  await o.ui(() => Phone.back()); await o.wait(900);
-  ok("Back goes to the settings", (await visible(o, ".options")) && !(await visible(o, ".fonts")));
   await o.page.click(".options .token"); await o.wait(900);
   ok("the token has its own page", (await visible(o, ".key input")) && !(await visible(o, ".options")));
   await shot(o, "settings-token");
@@ -206,9 +197,9 @@ async function lock(viewport, name) {
   ok(`${name}: also after the phone was unlocked`, (await mode(o)).type.to === 1);
   ok(`${name}: Back is Android's, to the phone's own lock screen`, (await o.ui(() => Phone.back())) === false && (await mode(o)).type.to === 1);
   for (let i = 0; i < 2; i++) await o.tap(), await o.wait(1100);
-  for (const z of [0, 2]) for (let i = 0; i < 3; i++) {
-    await o.ui((z) => localStorage.setItem("real-vinyl:phone-clock", z), z);
-    await o.tap(); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${z}`);
+  for (const [z, lines] of [[0.65, 2], [1.4, 2], [0.5, 1], [1.15, 1]]) for (let i = 0; i < 3; i++) {
+    await o.ui(([z, lines]) => { localStorage.setItem("real-vinyl:phone-clock-size", z); localStorage.setItem("real-vinyl:phone-clock-lines", lines); }, [z, lines]);
+    await o.tap(); await o.wait(1100); await shot(o, `${name}-${(await mode(o)).type.to + 1}-clock-${lines}-${z}`);
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
@@ -217,7 +208,7 @@ async function lock(viewport, name) {
       words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (b.s === ".lock .credit" ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
-    ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
+    ok(`${name}: clock ${z} in ${lines}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
   const on = (await mode(o)).type.to, icon = await (await o.page.$(".lock .enter")).boundingBox();
   await o.page.mouse.click(icon.x + 3, icon.y + 3); await o.wait(300);
@@ -618,7 +609,74 @@ async function early() {
   ok("then they open", (await words()) === "visible,1,false", await words());
   await finish(o, "early");
 }
-const parts = { early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* The lock screen's clock: dragged, tapped, another font, and taken from a screenshot */
+async function clock() {
+  const o = await open(), saved = (key) => o.ui((k) => localStorage.getItem("real-vinyl:phone-clock-" + k), key), size = () => o.ui(() => document.querySelector(".clock .face").getBoundingClientRect().height / 780);
+  const digits = () => o.ui(() => document.querySelector(".clock .face").textContent), worn = () => o.page.$$eval(".sample[aria-pressed=true]", (l) => l.map((b) => b.value).join());
+  await o.ui(() => { localStorage.setItem("real-vinyl:phone-clock", "2"); Phone.setPhone({ brand: "samsung", h24: true }); });
+  ok("a clock that is in use stays as it is", (await saved("font")) === null && (await saved("lines")) === null);
+  await o.play("a"); await comes(o, ".rec.now"); await o.wait(800);
+  await o.page.click(".gear"); await o.wait(1100); await o.page.click(".change"); await o.wait(1300);
+  ok("the clock is shown to change, as large as it was", (await visible(o, ".clock .frame")) && !(await visible(o, ".options")) && Math.abs((await size()) - (150 * 1.4) / 780) < 0.03, await size());
+  ok("the fonts that come with the app are there", (await o.page.$$(".sample")).length === 16 && (await worn()) === "" && !!(await last(o, "fonts")));
+  await shot(o, "clock");
+  const corner = await (await o.page.$(".pull")).boundingBox(), [x, y] = [corner.x + 26, corner.y + 26];
+  await o.page.mouse.move(x, y); await o.page.mouse.down(); await o.page.mouse.move(x - 30, y - 60, { steps: 5 }); await o.wait(100);
+  const now = await (await o.page.$(".pull")).boundingBox();
+  ok("the corner follows the finger", Math.hypot(now.x + 26 - x + 30, now.y + 26 - y + 60) < 22, JSON.stringify(now));
+  await o.page.mouse.up();
+  const smaller = +(await saved("size"));
+  ok("and makes the clock smaller", smaller > 0.8 && smaller < 1.3, smaller);
+  await o.page.click(".clock .face"); await o.wait(800);
+  ok("a tap puts it in one line", (await saved("lines")) === "1" && (await digits()).includes(":"));
+  await shot(o, "clock-one-line");
+  await o.page.click(".turn"); await o.wait(800);
+  ok("and the button at its corner in two again", (await saved("lines")) === "2" && !(await digits()).includes(":"));
+  await o.ui(() => Phone.setFonts([{ id: "inter-latin.woff2", name: "Clock-One" }, { id: "letters", name: "Letters" }, { id: "gone", name: "Gone" }])); await o.wait(500);
+  ok("of the phone's fonts only those with digits are added", (await o.page.$$eval(".sample", (l) => l.slice(16).map((b) => b.ariaLabel).join())) === "Clock One");
+  await o.page.click(".sample:nth-child(3)"); await o.wait(400);
+  ok("a tap on a font puts it on the clock", (await saved("font")) === "own:roboto" && (await worn()) === "own:roboto" && (await o.ui(() => [...document.querySelectorAll(".face")].every((f) => f.style.fontFamily.includes("own:roboto")))));
+  // A lock screen with a clock in one line, over a picture
+  const picture = await o.ui(async () => {
+    const c = Object.assign(document.createElement("canvas"), { width: 1080, height: 2340 }), g = c.getContext("2d"), back = g.createLinearGradient(0, 0, 700, 2340);
+    back.addColorStop(0, "#234"); back.addColorStop(1, "#c96"); g.fillStyle = back; g.fillRect(0, 0, 1080, 2340);
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.font = '40px Inter'; g.fillText("Mon 28 Dec", 540, 560); g.fillText("du", 90, 70);
+    g.font = '260px "phone own:oswald"'; g.fillText("16:21", 540, 480);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const give = async (buffer) => { await o.page.setInputFiles("input[type=file] >> nth=1", { name: "shot.png", mimeType: "image/png", buffer }); await o.wait(300); await o.page.waitForFunction(() => !document.querySelector(".clock .shot").disabled); await o.wait(800); };
+  await give(Buffer.from(picture, "base64"));
+  ok("a screenshot sets the font and the lines", (await saved("font")) === "own:oswald" && (await saved("lines")) === "1" && (await o.page.$eval(".sample", (b) => b.value)) === "own:oswald", (await saved("font")) + " " + (await saved("lines")));
+  const like = await o.ui(() => { const g = document.createElement("canvas").getContext("2d"); g.font = '260px "phone own:oswald"'; return g.measureText("1").actualBoundingBoxAscent / 3 / 67.5; });
+  ok("and the size", Math.abs(+(await saved("size")) - like) < 0.05, `${await saved("size")} for ${like}`);
+  await shot(o, "clock-matched");
+  const before = await saved("size");
+  await give(file("cover-1.jpg"));
+  ok("a picture without a clock changes nothing", (await saved("size")) === before && /No clock/.test(await o.page.textContent(".toast")));
+  ok("nothing of it leaves the phone", !o.asked.some((u) => /shot/.test(u)));
+  await o.ui(() => Phone.back()); await o.wait(1000);
+  ok("Back goes to the settings", (await visible(o, ".options")) && !(await visible(o, ".clock")));
+  await o.ui(() => { Phone.back(); Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(900);
+  ok("the lock screen has the same clock", await o.ui(() => { const f = document.querySelector(".lock .face"); return f.textContent.includes(":") && f.style.fontFamily.includes("oswald"); }));
+  // A camera that comes down as far as the icons
+  const icon = () => o.page.$eval(".lock .enter", (e) => e.getBoundingClientRect().top), high = await icon();
+  await o.ui(() => Phone.setRoom(30)); await o.wait(200);
+  ok("a small camera moves nothing", (await icon()) === high);
+  await o.ui(() => Phone.setRoom(56)); await o.wait(200);
+  ok("what is at the top makes room for a large one", (await icon()) >= high + 13, (await icon()) - high);
+  await finish(o, "clock");
+  // Other phones start with another clock
+  for (const [brand, font, lines] of [["Google google", "own:google-sans-flex", "2"], ["samsung samsung", "text", "1"], ["Xiaomi Redmi", "text", "1"], ["OnePlus OnePlus", "own:roboto", "1"]]) {
+    const p = await open(undefined, { started: false });
+    await p.ui((brand) => Phone.setPhone({ brand, listener: false, overlay: false, lock: false }), brand); await p.wait(300);
+    const got = await p.ui(() => ["font", "lines"].map((k) => localStorage.getItem("real-vinyl:phone-clock-" + k)).join());
+    ok(`${brand}: the first clock`, got === `${font},${lines}`, got);
+    ok(`${brand}: ${/Xiaomi/.test(brand) ? "has" : "doesn't have"} the step for Xiaomi's switches`, (await p.page.isVisible("[data-step=xiaomi]")) === /Xiaomi/.test(brand));
+    if (/Xiaomi/.test(brand)) { await p.page.click("[data-step=xiaomi] button"); ok("which opens them", !!(await last(p, "xiaomi")) && (await p.page.$eval("[data-step=xiaomi]", (e) => e.classList.contains("ok")))); }
+    await finish(p, brand);
+  }
+}
+const parts = { clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

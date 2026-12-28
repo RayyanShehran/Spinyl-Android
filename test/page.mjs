@@ -5,7 +5,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url)), web = path.join(here, "../app/src/main/assets/web");
-const file = (n) => fs.readFileSync(path.join(here, "fixtures", n));
+export const file = (n) => fs.readFileSync(path.join(here, "fixtures", n));
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2", jpg: "image/jpeg" };
 export const SONGS = {
   a: { title: "Harbour Lights", artist: "The Demo Band, Guest", album: "Red Album", id: "spotify:track:a1", art: "https://appassets.androidplatform.net/cover/1.jpg", duration: 200000 },

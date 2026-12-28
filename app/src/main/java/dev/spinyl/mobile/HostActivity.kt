@@ -26,6 +26,10 @@ abstract class HostActivity : ComponentActivity() {
         window.setDecorFitsSystemWindows(false)
         frame = FrameLayout(this)
         setContentView(frame)
+        frame.setOnApplyWindowInsetsListener { _, insets ->
+            Page.room = (insets.displayCutout?.safeInsetTop ?: 0) / resources.displayMetrics.density
+            insets
+        }
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         onBackPressedDispatcher.addCallback(this) { Page.call("back") { handled -> if (handled != "true") goBack() } }
     }
