@@ -61,6 +61,23 @@ async function steps(o, name, set) {
   await o.play("a", { position: 100000 }); await o.wait(1200);
   await drag(o, -0.75); await o.wait(500);
   ok(`${name}: pushed away the one before`, !!(await last(o, "back")));
+  await o.play("a", { position: 100000 }); await o.wait(1200);
+  // From the middle of the arm as well as from the needle, the song before comes with the finger still well on the screen
+  const backs = async () => (await o.sent()).filter((m) => m.what === "back").length, size = o.page.viewportSize();
+  for (const [where, share] of [["the needle", 1], ["the middle", 0.6]]) for (const playing of [true, false]) {
+    await o.play("a", { position: 100000, playing }); await o.wait(1300);
+    const n = await o.ui((k) => __realVinyl.ui.getNeedle(undefined, k), share), before = await backs();
+    let hand = n;
+    await o.page.mouse.move(n.x, n.y); await o.page.mouse.down();
+    for (let p = await armAt(o); p > -3; p -= 0.02) {
+      const to = await o.ui(([p, k]) => __realVinyl.ui.getNeedle(p, k), [p, share]);
+      if (Math.min(to.x, to.y, size.width - to.x, size.height - to.y) < 5) break;
+      hand = to; await o.page.mouse.move(to.x, to.y);
+      if (/Previous/.test(await o.ui(() => document.querySelector(".time").textContent))) break;
+    }
+    await o.page.mouse.up(); await o.wait(500);
+    ok(`${name}: ${playing ? "" : "paused, "}from ${where} the one before comes on the screen`, (await backs()) === before + 1 && Math.hypot(hand.x - n.x, hand.y - n.y) > 8 && Math.min(hand.x, hand.y, size.width - hand.x, size.height - hand.y) >= 14, JSON.stringify([n, hand]));
+  }
   ok(`${name}: a drag changes nothing else`, (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover && !(await last(o, "away")));
   await o.play("a", { position: 100000 }); await o.wait(1300);
   const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);

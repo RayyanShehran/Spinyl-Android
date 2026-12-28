@@ -8,6 +8,8 @@ const PH_EASE = (u) => ((u = Math.max(0, Math.min(1, u))), u * u * u * (u * (u *
 const phMix = (a, b, k) => (typeof a === "number" ? a + (b - a) * k : a.map((v, i) => v + (b[i] - v) * k));
 const PH_REST = -0.22; // where the arm waits beside the record, as a share of the song
 const PH_PIVOT = [94, 7];
+const PH_BACK = 6; // degrees past its rest where the arm asks for the song before
+const PH_EDGE = 24; // the strip along the edge of the screen a finger needn't reach
 const PH_ARM_SPIN = 100; // degrees the record turns per degree of the arm in the hand
 const PH_ZOOM = [0.65, 1, 1.4]; // of the lock screen's clock
 
@@ -321,7 +323,7 @@ function createPhoneUI(engine) {
   const lift = { from: PH_REST, start: 0, time: 0, over: false, at: PH_REST };
   const share = () => Math.max(0, Math.min(1, player.getProgress() / (player.getDuration() || 1)));
   // It waits on its rest while the music is paused and until there is a record to play
-  const armTo = () => (drag ? drag.arm ?? drag.share : player.isPlaying() && moves.vinyl.to === 1 && !leaving ? share() : PH_REST);
+  const armTo = () => (drag ? (drag.arm === undefined ? drag.share : drag.arm - 0.12 * value("nudge")) : player.isPlaying() && moves.vinyl.to === 1 && !leaving ? share() : PH_REST);
   function armNow() {
     const to = armTo();
     if (lift.time) {
@@ -660,7 +662,23 @@ function createPhoneUI(engine) {
     const [dx, dy] = [x * Math.cos(t) - y * Math.sin(t) - box[0] - (pivot[0] / 100) * box[2], x * Math.sin(t) + y * Math.cos(t) - box[1] - (pivot[1] / 100) * box[2]];
     const L = (RV_GEO.armLength / 100) * box[2], a = (angle * Math.PI) / 180, along = -dx * Math.sin(a) + dy * Math.cos(a), far = Math.hypot(dx, dy);
     const near = far < 0.15 * L ? 0 : along < 0 || along > L + 26 ? Infinity : Math.abs(dx * Math.cos(a) + dy * Math.sin(a));
-    return { angle: (Math.atan2(-dx, dy) * 180) / Math.PI, weight: Math.min(1, far / (0.35 * L)), near };
+    return { angle: (Math.atan2(-dx, dy) * 180) / Math.PI, weight: Math.min(1, far / (0.35 * L)), far, near };
+  }
+  /* How far out the arm has to go for the song before, seen from where the finger took it. Beside some records there is little screen
+   * left, so it counts well before the finger gets to the edge, but never for a finger that hardly moved. */
+  function backFrom({ angle: from, far, weight }) {
+    const { box, pivot, angle, scale, turn } = drawn, t = (turn * Math.PI) / 180, [out, rest] = [0, PH_REST].map((p) => phArm(pivot, p));
+    const room = (by) => {
+      const a = ((from - by) * Math.PI) / 180, [x, y] = [box[0] + (pivot[0] / 100) * box[2] - Math.sin(a) * far, box[1] + (pivot[1] / 100) * box[2] + Math.cos(a) * far];
+      const [sx, sy] = [innerWidth / 2 + scale * (x * Math.cos(t) - y * Math.sin(t)), innerHeight / 2 + scale * (x * Math.sin(t) + y * Math.cos(t))];
+      return Math.min(sx, sy, innerWidth - sx, innerHeight - sy);
+    };
+    // It may pass close to an edge on the way: sideways the arm lies along the one below
+    let by = 0;
+    for (let next = 0.5; next < 90 && room(next) > 5; next += 0.5) if (room(next) > PH_EDGE) by = next;
+    const edge = angle - by * weight * weight;
+    const at = Math.max(rest - PH_BACK, out - 0.8 * Math.max(0, out - edge));
+    return Math.min(at, angle - Math.max(2, Math.min(4, angle - edge)));
   }
   root.addEventListener("pointerdown", (e) => {
     if (arming || drag || !song || !drawn || !e.isPrimary || sheet || setupOpen || moves.vinyl.to !== 1 || sliding() || Object.keys(moves).some((m) => m !== "darker" && m !== "place" && m !== "armed" && running(m))) return;
@@ -669,7 +687,7 @@ function createPhoneUI(engine) {
     if (hand.near > 24) return;
     e.stopPropagation();
     root.setPointerCapture(e.pointerId);
-    arming = { id: e.pointerId, x: e.clientX, y: e.clientY, hand, wanted: drawn.angle, angle: drawn.angle, moved: false, start: player.getProgress(), played: player.isPlaying() };
+    arming = { id: e.pointerId, x: e.clientX, y: e.clientY, hand, wanted: drawn.angle, angle: drawn.angle, moved: false, start: player.getProgress(), played: player.isPlaying(), back: backFrom(hand) };
   }, true);
   root.addEventListener("pointermove", (e) => {
     const a = arming;
@@ -685,11 +703,15 @@ function createPhoneUI(engine) {
     const hand = fromPivot(e), { pivot } = drawn, [out, inside, rest] = [0, 1, PH_REST].map((p) => phArm(pivot, p));
     a.wanted += (((hand.angle - a.hand.angle + 540) % 360) - 180) * Math.min(hand.weight, a.hand.weight);
     a.hand = hand;
-    const free = Math.min(inside, Math.max(rest, a.wanted)), skip = a.wanted > inside + RV_SKIP.next ? "next" : a.wanted < rest - RV_SKIP.back ? "back" : null;
+    const free = Math.min(inside, Math.max(rest, a.wanted)), skip = a.wanted > inside + RV_SKIP.next ? "next" : a.wanted < a.back ? "back" : null;
     const to = free + Math.min(RV_SKIP.next + 2, Math.max(-RV_SKIP.back - 2, a.wanted - free)) * RV_SKIP_GIVE, groove = (x) => Math.min(inside, Math.max(out, x));
     if (groove(to) !== groove(a.angle)) engine.push((groove(to) - groove(a.angle)) * PH_ARM_SPIN);
     a.angle = to;
     const p = phShare(pivot, to), on = p >= -0.03;
+    if (skip !== (drag?.skip ?? null)) {
+      if (skip) phone.send("tick");
+      go("nudge", skip === "back" ? 1 : 0, 160);
+    }
     drag = { arm: p, on, skip, share: on ? Math.min(1, Math.max(0, p)) : a.start / (player.getDuration() || 1) };
     draw();
   }, true);
@@ -707,10 +729,11 @@ function createPhoneUI(engine) {
       play ? player.play() : player.pause();
       return draw();
     }
-    const { on, skip, share: to, arm: at } = drag, play = (ms) => { if (ms !== null) player.seek(Math.round(Math.max(0, Math.min(ms, player.getDuration() - 2000)))); engine.expect(true); player.play(); };
+    const { on, skip, share: to } = drag, at = armTo(), play = (ms) => { if (ms !== null) player.seek(Math.round(Math.max(0, Math.min(ms, player.getDuration() - 2000)))); engine.expect(true); player.play(); };
     lift.at = at;
     drag = null;
     go("held", 0, 250);
+    go("nudge", 0, 0);
     if (!dropped) a.played && play(null);
     else if (skip === "next") player.next(), a.played || play(null);
     // A few seconds into a song Spotify's own button only starts it again, so this goes to the start first
@@ -1381,9 +1404,9 @@ function createPhoneUI(engine) {
       while (sliding()) await new Promise((r) => setTimeout(r, 50));
       if (song && albumShown !== song.album) slide(true);
     },
-    // Where the needle is on the screen, at a share of the song
-    getNeedle(p) {
-      const { box, pivot, angle, scale, turn } = drawn, L = RV_GEO.armLength, a = ((p === undefined ? angle : phArm(pivot, p)) * Math.PI) / 180, t = (turn * Math.PI) / 180;
+    // Where the needle is on the screen, at a share of the song, or a point further up the arm
+    getNeedle(p, along = 1) {
+      const { box, pivot, angle, scale, turn } = drawn, L = RV_GEO.armLength * along, a = ((p === undefined ? angle : phArm(pivot, p)) * Math.PI) / 180, t = (turn * Math.PI) / 180;
       const [x, y] = [box[0] + ((pivot[0] - Math.sin(a) * L) / 100) * box[2], box[1] + ((pivot[1] + Math.cos(a) * L) / 100) * box[2]];
       return { x: innerWidth / 2 + scale * (x * Math.cos(t) - y * Math.sin(t)), y: innerHeight / 2 + scale * (x * Math.sin(t) + y * Math.cos(t)) };
     },

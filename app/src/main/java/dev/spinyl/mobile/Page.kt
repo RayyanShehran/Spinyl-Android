@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -118,6 +119,8 @@ object Page {
             }
             "screen" -> here?.setScreen(message.getJSONObject("value"))
             "away" -> (here as? LockActivity)?.goAway()
+            // The arm has come to where letting go of it changes the song
+            "tick" -> web?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             "open" -> here?.leave { Phone.link(it, message.getString("value")) }
             "spotify" -> here?.leave { Phone.spotify(it) }
             "listener" -> here?.let { Phone.turnOnAccess(it) }
