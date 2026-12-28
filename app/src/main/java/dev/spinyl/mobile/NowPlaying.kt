@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.view.KeyEvent
 import org.json.JSONObject
 import java.io.File
 import java.util.zip.CRC32
@@ -105,14 +107,17 @@ class NowPlaying : NotificationListenerService() {
             put("duration", metadata.getLong(MediaMetadata.METADATA_KEY_DURATION))
             put("art", cover(metadata)?.let { "https://${Page.HOST}/cover/${keep(it)}" } ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.takeIf { it.startsWith("https://") }.orEmpty())
         }
-        main.post { if (from === controller) { song0 = song; Page.tellSong() } }
+        main.post {
+            // Spotify may go to sleep after a long pause. On the lock screen its last song stays, so it can be played again there.
+            if (from === controller) { if (from != null || LockActivity.open == null) song0 = song; Page.tellSong() }
+        }
     }
     private var song0: JSONObject? = null
 
     /** The song as it is right now, for the page */
     private fun state(): JSONObject? {
         val song = song0 ?: return null
-        val state = controller?.playbackState ?: return null
+        val state = controller?.playbackState ?: return song.put("playing", false)
         val on = state.state == PlaybackState.STATE_PLAYING
         val gone = if (on) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0
         return song.put("position", (state.position + gone).coerceAtLeast(0)).put("speed", if (state.playbackSpeed > 0) state.playbackSpeed.toDouble() else 1.0).put("playing", playing)
@@ -151,7 +156,14 @@ class NowPlaying : NotificationListenerService() {
         val state get() = running?.state()
 
         fun command(what: String, value: Long) {
-            val to = running?.controller?.transportControls ?: return
+            val here = running ?: return
+            val to = here.controller?.transportControls
+            if (to == null) {
+                // Spotify has gone to sleep. Android passes the play button on to the app that played last and wakes it.
+                if (what == "play") for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
+                    here.getSystemService(AudioManager::class.java).dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
+                return
+            }
             when (what) {
                 "play" -> to.play()
                 "pause" -> to.pause()

@@ -153,7 +153,7 @@ svg .f { fill: currentColor; stroke: none; }
 
 /* ---- lyrics ---- */
 .lyr { color: var(--light); }
-.lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pan-y; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
+.lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
 .lyr .words::before, .lyr .words::after { content: ""; display: block; height: 180px; }
 .lyr .words button { display: block; width: 100%; padding: 5px 0; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -.3px; text-wrap: balance; overflow-wrap: anywhere; text-align: start; opacity: .64; transition: opacity .3s; }
 .lyr .words .was { opacity: .34; }
@@ -186,6 +186,9 @@ svg .f { fill: currentColor; stroke: none; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }
 .side .song { text-align: left; }
+.lock .artist { margin: 4px 24px 0; }
+.side .song .artist { margin: 4px 0 0; }
+.name .artist { margin-top: 2px; }
 .side .song .title { margin: 0; white-space: normal; }
 .side .song .title > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .side .song .bar { position: relative; top: 0; margin-top: 17px; }
@@ -204,8 +207,8 @@ svg .f { fill: currentColor; stroke: none; }
 .lock .out { text-align: center; pointer-events: none; }
 .out svg { margin: 0 auto; }
 .out span { display: block; margin-top: 1px; font-size: 13px; line-height: 16px; font-weight: 600; }
-.lock .credit { left: 50%; transform: translateX(-50%); padding: 4px 8px; transition: opacity .3s; }
-.side .lock .credit { left: auto; right: 12px; transform: none; }
+.lock .credit { left: auto; top: auto; right: 6px; bottom: 6px; padding: 10px; font-size: 10px; transition: opacity .3s; }
+.lock .credit.narrow { width: 68px; box-sizing: content-box; line-height: 13px; text-align: right; white-space: normal; }
 
 .toast { position: absolute; left: 50%; top: 11%; max-width: 86%; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }

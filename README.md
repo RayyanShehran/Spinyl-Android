@@ -4,8 +4,8 @@ Shows the real vinyl record of the album you play in Spotify, spinning with the 
 [Spinyl](https://github.com/RayyanShehran/Spinyl). Playlists and search stay in Spotify: Spinyl follows what plays there.
 
 - **The app**: the record with its tonearm, and a tap brings the cover. Skip, pause, and drag the line or the tonearm to move through the song. *Vinyl* shows the others: swipe, then tap the one you want, or use your own photo.
-- **Lyrics**: a tap turns the page on its side, with the record beside the lines. A tap on a line jumps there.
-- **The lock screen**: opens when the screen turns off while music plays. Each tap goes to the next of its four types: the record, the record with its cover, the big clock, and the record on your wallpaper. Back goes to the one before. The tonearm can be dragged here too. Swipe up to unlock.
+- **Lyrics**: a tap turns the page on its side, with the record beside the lines. Scroll them with a finger. A tap on a line jumps there.
+- **The lock screen**: opens when the screen turns off while music plays. Each tap goes to the next of its four types: the record, the record with its cover, the big clock, and the record on your wallpaper. Back goes to the one before. A tap on the tonearm plays or pauses, and it can be dragged here too. Swipe up to unlock.
 
 ## Install
 

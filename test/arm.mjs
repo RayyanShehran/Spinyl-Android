@@ -62,8 +62,7 @@ async function steps(o, name, set) {
   ok(`${name}: a drag changes nothing else`, (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover && !(await last(o, "home")));
   await o.play("a", { position: 100000 }); await o.wait(1300);
   const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);
-  if ((await mode(o)).mode === "lock") ok(`${name}: a tap goes on to the next type`, (await mode(o)).type.to === (type + 1) % 4);
-  else ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
+  ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
 }
 const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true, dark: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.page.mouse.click(180, 20), await o.wait(1200); };
 const arms = [

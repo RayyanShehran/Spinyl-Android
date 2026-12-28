@@ -171,6 +171,40 @@ async function slow() {
   await shot(o, "spotify-gone");
   await finish(o, "slow");
 }
+// The next album takes long: its cover alone in the middle, in its own colors, until a made-up vinyl fills in
+async function waiting() {
+  const o = await open(), colors = () => o.ui(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.drawImage([...document.querySelectorAll(".bgs canvas")].pop(), 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].join(); });
+  await o.play("a");
+  ok("a vinyl from Discogs has the link", (await comes(o, ".rec.now")) && (await comes(o, ".app > .credit")));
+  await o.wait(2500);
+  const before = await colors();
+  await o.page.route("https://api.discogs.com/**", () => {});
+  // The cover is alone for a moment only, so every frame is looked at
+  await o.ui(() => { window.alone = []; const on = (s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })); (function look() { const { left, width } = document.querySelector(".cover.lone").getBoundingClientRect(); if (on(".cover.lone")) alone.push({ off: left + width / 2 - 180, left, arm: on(".arm"), link: on(".credit") }); requestAnimationFrame(look); })(); });
+  await o.play("b", { position: 2000 });
+  await o.wait(300);
+  await o.play("b", { position: 2000, playing: false });
+  await o.wait(1650);
+  const alone = (await o.ui(() => window.alone)).filter((a) => Math.abs(a.off) < 3 && a.left > 10);
+  ok("a cover alone is whole and in the middle", alone.length > 0);
+  ok("no arm and no link beside it", alone.some((a) => !a.arm && !a.link), JSON.stringify(alone.slice(0, 5)));
+  ok("the background is its own", (await colors()) !== before);
+  await shot(o, "waiting");
+  await o.wait(3200);
+  ok("then a vinyl fills in, also while paused", (await visible(o, ".rec.now")) && (await visible(o, ".arm")) && !(await visible(o, ".cover.lone")));
+  await shot(o, "filled-in");
+  await o.page.click(".controls .words"); await o.wait(1500);
+  const top = () => o.ui(() => document.querySelector(".lyr .words").scrollTop), touch = await o.page.context().newCDPSession(o.page), seeks = async () => (await o.sent()).filter((m) => m.what === "seek").length;
+  const swipe = async (x, by) => { for (let i = 0; i <= 10; i++) { await touch.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart", touchPoints: [{ x: x + (by * i) / 10, y: 500 }] }); await o.wait(16); } await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await o.wait(1200); };
+  const from = await top(), count = await seeks();
+  await swipe(100, 120);
+  const down = await top();
+  ok("a finger scrolls the lyrics", down > from + 80, `${from} ${down}`);
+  await swipe(220, -120);
+  ok("and back up", (await top()) < down - 80, `${down} ${await top()}`);
+  ok("without going to another line", (await seeks()) === count);
+  await finish(o, "waiting");
+}
 async function names() {
   const o = await open();
   const album = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster)";
@@ -261,7 +295,7 @@ async function leaving() {
   ok("with any network it is looked for right away", await comes(o, ".app > .credit"));
   await finish(o, "leaving Wi-Fi");
 }
-const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow };
+const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

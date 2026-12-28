@@ -33,6 +33,12 @@ js = swap(js, 'if (!o || !navigator.onLine || o.loading) return;', 'if (!o || !n
 js = swap(js, 'if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }', 'if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;')
 js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of')
 js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
+# A made-up vinyl fills in sooner than on the desktop, also while a real one in better colors is still looked for.
+js = swap(js, 'const MEANWHILE = 5000;', 'const MEANWHILE = 2000;')
+js = swap(js, 'if (off) { await Promise.race(', 'if (off) { foundAt = Date.now(); await showMade(s, alive, first); if (!alive()) return; await Promise.race(')
+js = swap(js, 'if (first) { choices = first; pick = 0; foundAt = Date.now(); off ? await showMade(s, alive, first) : showChoice(); if (!alive()) return; q.tell(); }', 'if (first) { if (!off) { choices = first; pick = 0; foundAt = Date.now(); showChoice(); } q.tell(); }')
+# Android hands over the covers itself, and that doesn't have to work in a worker. There it could fail only after a long wait.
+js = swap(js, 'if (!/^(https?|data):/.test(url)) return Promise.resolve(null);', 'if (!/^(https?|data):/.test(url) || url.startsWith(location.origin + "/")) return Promise.resolve(null);')
 # With the screen off nothing turns. When it comes on again, the record is where it would be if it had: the time that music played in between counts.
 js = swap(js, 'document.addEventListener("visibilitychange", wake);', '''document.addEventListener("visibilitychange", wake);
   const goneSince = () => ({ at: Date.now(), on: S.Player.isPlaying(), spun: 0 }); // not performance.now(): that stands still while the phone sleeps
