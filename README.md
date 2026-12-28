@@ -4,9 +4,9 @@ Spinyl shows the real vinyl record of the album you play in Spotify, spinning wi
 
 This is the phone version of [Spinyl](https://github.com/RayyanShehran/Spinyl) for the Spotify desktop app.
 
-![Four phone screens with Cameron Winter's Heavy Metal, a clear record with blue splatter: the app with its tonearm and buttons, and the three lock screens with the clock on top](docs/screens.webp)
+![Spinyl, the real vinyl of what you play, for Android with Spotify: three phones with two of the lock screens and the app, in front of a clear record with blue splatter and two silver chains](docs/spinyl.jpg)
 
-*The app, then the three lock screens, taken from the app's page in a browser. Record photo and cover of Cameron Winter's "Heavy Metal" from the [Cover Art Archive](https://musicbrainz.org/release/779ce930-01bb-4d79-bd4b-a0bea84da781). They belong to their owners.*
+*Two of the three lock screens, and the app, taken from the app's page in a browser. Record photo and cover of Cameron Winter's "Heavy Metal" from the [Cover Art Archive](https://musicbrainz.org/release/779ce930-01bb-4d79-bd4b-a0bea84da781). They belong to their owners.*
 
 ## Install
 
