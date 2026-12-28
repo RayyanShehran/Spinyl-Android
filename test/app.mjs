@@ -274,7 +274,7 @@ async function nothing() {
   await shot(o, "nothing-vinyl");
   await o.page.click(".empty .open");
   ok("the button opens Spotify", !!(await last(o, "spotify")));
-  await o.play("a"); await o.wait(1200); await o.page.mouse.click(150, 270); await o.wait(1300);
+  await o.play("a"); await o.wait(1200); await o.page.mouse.click(150, 270); await o.wait(1100); await shot(o, "middle"); await o.page.mouse.click(150, 270); await o.wait(1300);
   await o.play(null); await o.wait(2000);
   ok("the same with its cover", (await visible(o, ".cover.now")) && !(await over()), await over());
   await shot(o, "nothing-cover");
@@ -325,7 +325,7 @@ async function names() {
   const titles = ["Talk", "Is This It", "Reptilia", "Love Takes Miles", "The Adults Are Talking", "Someday", "There Is a Light That Never Goes Out", "Everything You Said Was Going to Happen Finally Happened (2009 Remaster)", "Supercalifragilisticexpialidocious",
     "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", "You Only Live Once", "Ágætis byrjun", "Zażółć gęślą jaźń", "Группа крови", "くるり", "夜に駆ける 2021年リマスター・バージョン", "I", "Brianstorm", "Automatic Stop - Live at Madison Square Garden", "WWWWWWWWWWWWWWWWWWWWWW", "(You Gotta) Fight for Your Right (To Party!)"];
   for (const covered of [false, true]) {
-    if (covered) await o.page.click(".vinyl"), await o.wait(1200);
+    if (covered) for (const _ of [1, 2]) await o.page.click(".vinyl"), await o.wait(1200);
     for (const [i, title] of titles.entries()) {
       await o.play("a", { title, album, id: "" });
       await o.wait(1100);
@@ -438,6 +438,22 @@ async function leaving() {
   await o.ui(() => Phone.back());
   ok("with any network it is looked for right away", await comes(o, ".app > .credit"));
   await finish(o, "leaving Wi-Fi");
+  // Back on Wi-Fi the first answers can fail. Until a search is through, nothing says that there is no real vinyl.
+  const p = await open(undefined, { black: false }), says = () => p.ui(() => document.querySelector(".nothing").textContent), over = () => p.ui(() => +document.querySelector(".nothing").style.opacity);
+  let down = true;
+  await p.page.route(/api\.discogs|musicbrainz|coverartarchive/, (r) => (down ? r.abort() : r.fallback()));
+  await p.ui(() => Phone.setPhone({ wifi: false }));
+  await p.play("a"); await comes(p, ".rec.now"); await p.wait(2500);
+  await p.page.click(".choose"); await p.wait(1500); await p.page.click(".which button[value='0']"); await p.wait(900);
+  ok("without Wi-Fi the real crate says so", /Wi-Fi/.test(await says()), await says());
+  await p.ui(() => Phone.setPhone({ wifi: true }));
+  const heard = new Set(), covered = [];
+  for (let i = 0; i < 25; i++) { heard.add(await says()); const [e, m] = await p.ui(() => [__realVinyl.ui.engine.element.closest(".rec").getBoundingClientRect().x, innerWidth]); if (e < m - 20 && (await over()) > 0.3) covered.push(e); await p.wait(150); }
+  ok("a search that fails is no answer", ![...heard].some((t) => /No real vinyl/.test(t)), [...heard].join(" | "));
+  ok("the made-up vinyl is not under that text", !covered.length, covered.join());
+  down = false;
+  ok("and it is tried again by itself", await comes(p, ".app > .credit, .pick .credit"));
+  await p.browser.close();
 }
 // The cover comes after the song, and what was made of Spotify's icon for a missing one is gone
 async function covers() {
@@ -467,7 +483,28 @@ async function covers() {
   ok("one that was looked for with the icon is looked for again", (await again(true)) > 0);
   await finish(o, "covers");
 }
-const parts = { covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* What comes next is drawn before it can be seen. Drawn only then, a phone stops for a moment or shows empty shadows. */
+async function early() {
+  const o = await open();
+  await o.play("a"); await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
+  await o.page.click(".controls .choose");
+  const crates = () => o.ui(() => __realVinyl.ui.getCrates().filter((k) => k.made));
+  await o.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => k.made).length === 9 && __realVinyl.ui.getCrates().every((k) => k.there), null, { timeout: 6000 }).catch(() => {});
+  const made = await crates();
+  ok("all made-up vinyls are there, before all of them are sharp", made.length === 9 && made.every((k) => k.there) && made.some((k) => !k.sharp), JSON.stringify(made));
+  await o.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => k.made && k.sharp).length >= 4, null, { timeout: 20000 }).catch(() => {});
+  ok("those at the front get sharp", (await crates()).filter((k) => k.sharp).length >= 4);
+  await o.ui(() => Phone.back()); await o.wait(1200);
+  const words = () => o.ui(() => { const e = document.querySelector(".lyr"), s = getComputedStyle(e); return [s.visibility, +s.opacity, e.inert].join(); });
+  const b = await (await o.page.$(".controls .words")).boundingBox();
+  ok("the lyrics are not drawn until they are needed", (await words()).startsWith("hidden"), await words());
+  await o.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await o.page.mouse.down(); await o.wait(60);
+  ok("a finger on their button is enough to draw them", (await words()) === "visible,0.004,true", await words());
+  await o.page.mouse.up(); await o.wait(1300);
+  ok("then they open", (await words()) === "visible,1,false", await words());
+  await finish(o, "early");
+}
+const parts = { early, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

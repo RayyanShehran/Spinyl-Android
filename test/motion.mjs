@@ -143,6 +143,7 @@ async function app() {
   await o.play("a");
   await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99);
   await o.wait(1500);
+  await during(o, "app: the vinyl goes to the middle", () => o.page.click(".vinyl"));
   await during(o, "app: the cover comes", () => o.page.click(".vinyl"));
   await during(o, "app: the cover goes", () => o.page.click(".vinyl"));
   const swipe = async () => { await o.page.mouse.move(270, 420); await o.page.mouse.down(); await o.page.mouse.move(130, 420, { steps: 14 }); await o.page.mouse.up(); };
@@ -159,7 +160,7 @@ async function app() {
   await during(o, "app: another album", () => o.play("b", { position: 0 }), 3500, true);
   await during(o, "app: back to the first album", () => o.play("a", { position: 0 }), 3500, true);
   await during(o, "app: two skips at once", async () => { await o.play("b", { position: 0 }); await o.wait(300); await o.play("a", { position: 0 }); await o.wait(1200); await o.play("b", { position: 0 }); await o.wait(1300); await o.play("a", { position: 0 }); }, 7000, true);
-  await o.page.click(".vinyl");
+  await o.page.click(".vinyl"); await o.wait(1000); await o.page.click(".vinyl");
   await o.wait(1500);
   await during(o, "app: another album with the cover on", () => o.play("b", { position: 0 }), 3500, true);
   await o.browser.close();

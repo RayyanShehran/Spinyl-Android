@@ -32,6 +32,14 @@ js = swap(js, 'if (!navigator.onLine || LEFT_OUT.includes("photos")) { away = {}
 js = swap(js, 'if (!o || !navigator.onLine || o.loading) return;', 'if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return;')
 js = swap(js, 'if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }', 'if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;')
 js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of')
+# Whether an album has no real vinyl is only known after a whole search. One that failed, as right after the Wi-Fi comes back, is tried again.
+js = swap(js, 'const searches = new Map();', 'const searches = new Map(), noReal = new Set();')
+js = swap(js, 'if (off || !real.length) { showMade(s, alive, real); return lookAhead(); }', 'if (!real.length) noReal.add(s.id); if (off || !real.length) { showMade(s, alive, real); return lookAhead(); }')
+js = swap(js, 'else await showMade(s, alive);\n    } catch (e)', 'else { noReal.add(s.id); await showMade(s, alive); }\n    } catch (e)')
+js = swap(js, 'if (e.message === "badtoken") tell(note, true); if (!choices[pick]?.url) takeOff(); text(); }', '''if (e.message === "badtoken") tell(note, true);
+      else { away = {}; const o = away; if (e.message !== "busy") setTimeout(() => { if (alive() && away === o) comeBack(); }, 8e3); } // and once a minute after that
+      if (!choices[pick]?.url) { takeOff(); if (away) return void showMade(s, alive).catch(() => {}); } text(); }''')
+js = swap(js, "Couldn't reach Discogs. Skip back to this song to try again.", "Couldn't reach Discogs. Trying again in a moment.")
 js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
 # A made-up vinyl fills in sooner than on the desktop, also while a real one in better colors is still looked for.
 js = swap(js, 'const MEANWHILE = 5000;', 'const MEANWHILE = 2000;')
@@ -107,6 +115,8 @@ js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n   
 # The crates have made the picture of a design already when it is chosen, so it isn't made once more
 js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
 js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
+# The small ones are seen as large as the others until those are there
+js = swap(js, 'press(cover, made, seed, 144)', 'press(cover, made, seed, 240)')
 # The search stops at the black records once it has some in color. Whoever opens the crates can choose those too, so they are looked for then:
 # the same search, but it hands over the black pressings instead of checking the ones in color.
 js = swap(js, 'async function searchDiscogs(song, alive, art, onFirst) {', 'async function searchDiscogs(song, alive, art, onFirst, onlyBlack) {')
@@ -138,7 +148,7 @@ js = swap(js, '// The other records of an album, once someone wants to see them'
   // The other records of an album, once someone wants to see them''')
 js = swap(js, 'getRecords: () => (fill(), {', 'findBlack, isSaved: async id => !!(await noted(keptAs(id)))?.n, getRecords: () => (fill(), {')
 js = swap(js, 'name: (o.name || (o.dark ? "Black" : "Other pressing")) +', 'name: (o.dark && !/black/i.test(o.name || "") ? ["Black", o.name].filter(Boolean).join(", ") : o.name || "Other pressing") +')
-js = swap(js, 'searching: filling > 0 || (!!song && searches.has(song.id)) }),', 'searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)) }),')
+js = swap(js, 'searching: filling > 0 || (!!song && searches.has(song.id)) }),', 'searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)), none: !!song && noReal.has(song.id) }),')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])
 
 files = {'spinyl.js': js.encode()}
