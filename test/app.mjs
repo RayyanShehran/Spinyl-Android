@@ -184,8 +184,11 @@ async function lock(viewport, name) {
     });
     ok(`${name}: clock ${z}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
-  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2, viewport.height * 0.4, { steps: 6 }); await o.page.mouse.up(); await o.wait(400);
-  ok(`${name}: a swipe up shows the phone's own lock screen`, !!(await last(o, "away")) );
+  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9); await o.page.mouse.down(); await o.page.mouse.move(viewport.width / 2 + 5, viewport.height * 0.9 - 15); await o.wait(100);
+  ok(`${name}: a small move does nothing yet`, !(await last(o, "away")));
+  await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9 - 40); await o.wait(50);
+  ok(`${name}: a swipe up shows the phone's own lock screen at once, and nothing follows the finger`, !!(await last(o, "away")) && (await o.ui(() => { const s = getComputedStyle(document.querySelector("#ph")); return s.translate === "none" && s.opacity === "1"; })));
+  await o.page.mouse.up();
   await o.ui(() => Phone.setMode("app", false)); await o.wait(300);
   ok(`${name}: the app is there after it`, await o.ui(() => getComputedStyle(document.querySelector("#ph")).opacity === "1" && !document.querySelector("#ph").style.translate));
   ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === 0);

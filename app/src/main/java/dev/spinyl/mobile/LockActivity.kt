@@ -5,7 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowInsets
+import org.json.JSONObject
 
 /** The page over the lock screen. NowPlaying opens it when the screen turns off while music plays. */
 class LockActivity : HostActivity() {
@@ -21,6 +24,8 @@ class LockActivity : HostActivity() {
         super.onCreate(savedInstanceState)
         open = this
         swiped = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) for (way in intArrayOf(OVERRIDE_TRANSITION_OPEN, OVERRIDE_TRANSITION_CLOSE)) overrideActivityTransition(way, 0, 0)
+        window.insetsController?.hide(WindowInsets.Type.navigationBars())
         registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
     }
     override fun onNewIntent(intent: Intent) {
@@ -46,19 +51,21 @@ class LockActivity : HostActivity() {
         if (!guard.isKeyguardLocked) return done()
         guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() { if (after != null) done() }
-            override fun onDismissCancelled() = stayed()
-            override fun onDismissError() = stayed()
+            override fun onDismissCancelled() { after = null }
+            override fun onDismissError() { after = null }
         })
     }
-    private fun stayed() {
-        after = null
-        Page.call("stayed")
-    }
 
-    /** The phone's own lock screen is behind this one. After the screen was off, this one is there again. */
+    /** The phone's own lock screen is behind this one, and is there at once. After the screen was off, this one is there again. */
     fun goAway() {
         swiped = true
         finishAndRemoveTask()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    }
+    // The bar at the bottom is hidden, as Android would take the swipe up for its own gesture. The status bar has the notifications.
+    override fun setScreen(want: JSONObject) {
+        super.setScreen(want)
+        window.insetsController?.hide(WindowInsets.Type.navigationBars())
     }
     override fun leave(then: (HostActivity) -> Unit) = unlock { then(this) }
     /** To the home screen, after Android has unlocked the phone. If it isn't unlocked, this screen stays. */

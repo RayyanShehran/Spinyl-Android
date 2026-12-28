@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "27d702d";
+  const VERSION = "1a33699";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -1966,14 +1966,14 @@ function phLock(up, i, z) {
       Object.assign(L, { record: [-164 + 0.6 * d, 352 + d, 480 - 0.6 * d], name: [0, under + 8] });
     }
   } else if (i === 0) {
-    const wide = Math.max(110, PH_CLOCK.width * z), x = 66 + wide, s = Math.min(324, 520 - x);
-    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s), s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200] });
+    const wide = Math.max(110, PH_CLOCK.width * z), x = 66 + wide, s = Math.min(312, 520 - x);
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200] });
   } else if (i === 1) {
     const x = 560, s = (x - 95.2) / 1.66, y = middle(tall + 78);
     Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, Math.max(110, PH_CLOCK.width * z), z], song: [x, y + tall + 12, 19, 176] });
   } else {
     const y = middle(tall + 48);
-    Object.assign(L, { record: [-96, 18, 436], clock: [410, y, 330, z], name: [410, y + tall + 6] });
+    Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
   }
   return L;
 }
@@ -2536,8 +2536,8 @@ function createPhoneUI(engine) {
     settings.set("phone-type", String(i));
     tellScreen();
   }
-  // Samsung draws the notification icons in its own status bar, so that one shows on type 4
-  const tellScreen = () => phone.send("screen", { bars: mode === "app" && !lyricsOn, awake: lyricsOn && mode === "app", turned: lyricsOn && mode === "app" });
+  // On the lock screen Android's own status bar has the notifications: their icons, and the panel under it with a pull down
+  const tellScreen = () => phone.send("screen", { bars: !lyricsOn, awake: lyricsOn && mode === "app", turned: lyricsOn && mode === "app" });
 
   /* ---- the song's place ---- */
   let drag = null; // { share } while the line or the arm is dragged, see also the arm
@@ -3145,23 +3145,20 @@ function createPhoneUI(engine) {
 
   /* ---- the lock screen under the finger: a tap for the next type, up for the phone's own lock screen ---- */
   let touch = null;
-  // The whole page goes with the finger, and what is behind it shows
-  const pull = (y, time) => {
-    root.style.transition = time ? `translate ${time}ms ease-out, opacity ${time}ms` : "";
-    root.style.translate = y ? `0 ${-y}px` : "";
-    root.style.opacity = y ? Math.max(0, 1 - y / (0.4 * innerHeight)).toFixed(3) : "";
-  };
-  root.addEventListener("pointerdown", (e) => { if (mode === "lock" && !e.target.closest("button, a")) touch = { x: e.clientX, y: e.clientY, at: performance.now() }; });
-  root.addEventListener("pointermove", (e) => { if (touch && touch.y - e.clientY > 12) pull((touch.y - e.clientY) * 0.5); });
+  root.addEventListener("pointerdown", (e) => { if (mode === "lock" && e.isPrimary && !e.target.closest("button, a")) touch = { x: e.clientX, y: e.clientY, at: performance.now() }; });
+  // Nothing moves with the finger: as soon as it clearly goes up, the phone's own lock screen is there
+  root.addEventListener("pointermove", (e) => {
+    if (!touch) return;
+    const up = touch.y - e.clientY;
+    if (up > 24 && up > 1.5 * Math.abs(e.clientX - touch.x)) (touch = null), phone.send("away");
+  });
   root.addEventListener("pointerup", (e) => {
     if (!touch) return;
-    const [dx, dy, time] = [e.clientX - touch.x, e.clientY - touch.y, performance.now() - touch.at];
+    const moved = Math.hypot(e.clientX - touch.x, e.clientY - touch.y), time = performance.now() - touch.at;
     touch = null;
-    if (Math.hypot(dx, dy) < 12 && time < 600) return next();
-    if (dy < -70 && -dy > Math.abs(dx)) return pull(0.4 * innerHeight, 200), void setTimeout(() => phone.send("away"), 200);
-    pull(0, 220);
+    if (moved < 12 && time < 600) next();
   });
-  root.addEventListener("pointercancel", () => { if (touch) touch = null, pull(0, 220); });
+  root.addEventListener("pointercancel", () => { touch = null; });
 
   /* ---- the clock's font: Spinyl's own, or one that is on the phone ---- */
   let clockFont = "Bevan", fontsKnown = false;
@@ -3233,9 +3230,8 @@ function createPhoneUI(engine) {
     },
     /* The page is in the app or over the lock screen. The lock screen is as it was left, also after the phone was unlocked. */
     setMode(now, fresh) {
-      if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0, waiting: 0 }; jump("type", 0); pull(0); }
+      if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0, waiting: 0 }; jump("type", 0); touch = null; }
       if (now !== mode) {
-        pull(0);
         closeAll();
         for (const name of ["list", "options", "fonts", "key", "lyrics"]) jump(name, 0);
         if (carried) (carried = null), jump("photo", 1);
@@ -3247,8 +3243,6 @@ function createPhoneUI(engine) {
       tellScreen();
       resized();
     },
-    /* The unlock screen was closed again */
-    stayed: () => pull(0, 220),
     /* The Back key. false: Android leaves the app, or goes from the lock screen to the home screen. */
     back() {
       if (sheet) return goBack(), true;

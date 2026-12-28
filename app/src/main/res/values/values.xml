@@ -9,10 +9,7 @@
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
-    <!-- The phone's wallpaper shows behind the page while it is swiped away -->
     <style name="Lock" parent="App">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>
