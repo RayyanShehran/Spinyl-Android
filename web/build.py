@@ -18,6 +18,21 @@ js = swap(js, '/*@@makeshift.js@@*/\n', read(engine, 'makeshift.js'))
 js = swap(js, '/*@@check.js@@*/\n', read(engine, 'check.js'))
 js = swap(js, '/*@@ui.js@@*/', ui)
 js = swap(js, 'ui = createSpinylUI(engine);', 'ui = createPhoneUI(engine);')
+# On the phone a new album is only looked for on Wi-Fi, unless the settings say otherwise. What is known already may use any connection.
+js = swap(js, 'let blanks = 0, lastLog = null;', '''const maySearch = () => navigator.onLine && (ls.get("phone-search") === "any" || window.Phone.wifi !== false);
+  // The connection or that setting has changed. A search that hasn't found anything yet stops, one that has may finish.
+  function networkChanged() {
+    if (maySearch()) return void setTimeout(comeBack, 1000);
+    for (const [id, q] of searches) if (!q.got.length) { q.stop = true; searches.delete(id); if (id === song?.id && !choices.some(o => !o.made)) update(true); }
+  }
+  let blanks = 0, lastLog = null;''')
+js = swap(js, 'if (kept && (!kept.old || !navigator.onLine ||', 'if (kept && (!kept.old || !maySearch() ||')
+js = swap(js, 'if (kept.old && navigator.onLine) setTimeout(() => { if (alive()) lookUp(s); }, 10e3);', 'if (kept.old && maySearch()) setTimeout(() => { if (alive() && maySearch()) lookUp(s); }, 10e3);')
+js = swap(js, 'if (!navigator.onLine || LEFT_OUT.includes("photos")) { away = {};', 'if (!maySearch() || LEFT_OUT.includes("photos")) { away = {};')
+js = swap(js, 'if (!o || !navigator.onLine || o.loading) return;', 'if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return;')
+js = swap(js, 'if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }', 'if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;')
+js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of')
+js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])
 
 files = {'spinyl.js': js.encode()}

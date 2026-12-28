@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "2e8329b";
+  const VERSION = "e0c1942";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -791,7 +791,7 @@
   async function prepare(s, within) {
     const n = await noted(keptAs(s.id)); if (n && !stale(n, n.n) && (!n.shown || Date.now() - n.shown < SIX_HOURS - within)) return false;
     if (await load("own:" + s.id)) return false; const k = await recall(s.id);
-    if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }
+    if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;
     const o = k.list[k.pick || 0]; if (!o?.at || age(o) < SIX_HOURS - within || await offColor(s, k.list)) return false;
     await renew(o); await keep(s.id, k); return true;
   }
@@ -1128,8 +1128,14 @@
     } finally { clearTimeout(timer); }
   }
   // Back again: loads the photo first, so that nothing blinks if it still doesn't work
-  async function comeBack() { const o = away; if (!o || !navigator.onLine || o.loading) return; try { if (o.from) { await renew(o); if (away === o) { const k = await recall(song.id), c = k?.list.find(c => c.from + "" === o.from + ""); if (c) { Object.assign(c, { url: o.url, at: o.at, px: o.px, link: o.link }); await keep(song.id, k); } } } if (away === o) update(true); } catch {} }
+  async function comeBack() { const o = away; if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return; try { if (o.from) { await renew(o); if (away === o) { const k = await recall(song.id), c = k?.list.find(c => c.from + "" === o.from + ""); if (c) { Object.assign(c, { url: o.url, at: o.at, px: o.px, link: o.link }); await keep(song.id, k); } } } if (away === o) update(true); } catch {} }
   addEventListener("online", () => setTimeout(comeBack, 1500));
+  const maySearch = () => navigator.onLine && (ls.get("phone-search") === "any" || window.Phone.wifi !== false);
+  // The connection or that setting has changed. A search that hasn't found anything yet stops, one that has may finish.
+  function networkChanged() {
+    if (maySearch()) return void setTimeout(comeBack, 1000);
+    for (const [id, q] of searches) if (!q.got.length) { q.stop = true; searches.delete(id); if (id === song?.id && !choices.some(o => !o.made)) update(true); }
+  }
   let blanks = 0, lastLog = null;
   async function update(force) {
     if (!ui.isOn()) return;
@@ -1147,15 +1153,15 @@
     pick = 0;
     if (own) { choices = [{ url: own.url || own, px: own.px, own: true }]; return showChoice(); }
     const kept = !LEFT_OUT.includes("photos") && await recall(s.id); if (!alive()) return;
-    if (kept && (!kept.old || !navigator.onLine || (kept.list.length && !kept.part))) {
-      if (kept.old && navigator.onLine) setTimeout(() => { if (alive()) lookUp(s); }, 10e3); // for the next time
+    if (kept && (!kept.old || !maySearch() || (kept.list.length && !kept.part))) {
+      if (kept.old && maySearch()) setTimeout(() => { if (alive() && maySearch()) lookUp(s); }, 10e3); // for the next time
       const real = choices = kept.list; foundAt = kept.at; pick = Math.min(kept.pick || 0, Math.max(0, real.length - 1)); const off = await offColor(s, real); if (!alive()) return;
       if (off || !real.length) { showMade(s, alive, real); return lookAhead(); }
       if (real[pick].url) { showChoice(); return lookAhead(); }
       return showAgain(s, alive, kept);
     }
     clear();
-    if (!navigator.onLine || LEFT_OUT.includes("photos")) { away = {}; return showMade(s, alive); }
+    if (!maySearch() || LEFT_OUT.includes("photos")) { away = {}; return showMade(s, alive); }
     if (!ui.isShown()) { song = null; takeOff(); return; } // don't search while hidden
     showNone("Looking for the real record…");
     try {
@@ -2092,6 +2098,7 @@ function createPhoneUI(engine) {
         <div class=set>Clock size<div data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></div></div>
         <div class=set>Lyrics<div data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
+        <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
@@ -2956,7 +2963,7 @@ function createPhoneUI(engine) {
   /* The settings */
   function drawOptions() {
     for (const group of all(".set > div")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver" }[key]);
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver", search: "wifi" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
@@ -2967,6 +2974,7 @@ function createPhoneUI(engine) {
     const { key } = group.dataset;
     if (key === "lock") return phone.send("lock", value === "1");
     settings.set("phone-" + key, value);
+    if (key === "search") engine.networkChanged();
     drawOptions();
     draw();
   });
@@ -3036,6 +3044,7 @@ function createPhoneUI(engine) {
     /* What Android allows and how the phone is set: see Page.kt */
     setPhone(now) {
       has = { ...has, ...now };
+      if ("wifi" in now && now.wifi !== phone.wifi) (phone.wifi = now.wifi), engine.networkChanged();
       drawOptions();
       drawSetup();
       drawClock();
@@ -3154,7 +3163,7 @@ function createPhoneUI(engine) {
     getHistory: () => JSON.parse(ls.get("log") || "[]").join("\n  ") || "none yet",
     getSearch: () => `${lastLog?.of || "-"}: ${lastLog && summary(lastLog) || "nothing new looked up"}${[...(lastLog?.looked || [])].map(([id, r]) => `\n  ${id} [${r.format.slice(0, 70)}] ${r.all} photos: ${r.photos.join(", ") || "none looks like a record"}`).join("")}\n  shown: ${choices[pick]?.from?.join(" photo ") || choices[pick]?.made || "-"}`,
     getState: () => { const c = choices[pick], real = choices.find(o => !o.made); return {
-      source: c?.url ? kindOf(c) : "none", onDisc: onDisc ? kindOf(onDisc) : "none", late: late(), discogsUrl: discogsLink(onDisc), note: c?.made && away ? "The photo of the real record can't be loaded right now. This made-up one fills in until it can." : c?.made ? (real ? `A real record was found${real.wrong ? ", but only with a picture that isn't the cover's" : real.dark ? " in black" : ", but in colors that don't match the cover"}. This one is a made-up design from the cover.` : "This record is a made-up design from the album cover. " + nothing()) : c?.drawn ? "The label is a photo of the real one. The black vinyl around it is drawn, because no good photo of the whole record was found." : c ? "" : note,
+      source: c?.url ? kindOf(c) : "none", onDisc: onDisc ? kindOf(onDisc) : "none", late: late(), discogsUrl: discogsLink(onDisc), note: c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of the real record can't be loaded right now. This made-up one fills in until it can." : c?.made ? (real ? `A real record was found${real.wrong ? ", but only with a picture that isn't the cover's" : real.dark ? " in black" : ", but in colors that don't match the cover"}. This one is a made-up design from the cover.` : "This record is a made-up design from the album cover. " + nothing()) : c?.drawn ? "The label is a photo of the real one. The black vinyl around it is drawn, because no good photo of the whole record was found." : c ? "" : note,
       canTryAnother: choices.filter(o => !o.made).length > (c?.made ? 0 : 1), searching: !!song && !c?.own && searches.has(song.id), black: !!real?.dark, real: !!real, px: c?.px, find: song && `https://www.google.com/search?${new URLSearchParams({ q: `${song.artist} ${clean(song.album)} vinyl record disc`, udm: 2, tbs: "isz:l" })}`, crackle: crackOn, savesDownloads: savesDownloads(), hasToken: !!ls.get("token") }; },
     onShown: () => { wake(); update(!song); },
     // Switched off or on in the menu
@@ -3171,7 +3180,7 @@ function createPhoneUI(engine) {
     setDesign: made => { if (wear(made)) choose(); },
     setSavesDownloads: on => { ls.set("downloads", on ? "1" : "0"); if (on) tend(); },
     getLyrics, getLyricsProblem: () => lyricsProblem || "none",
-    getVersion: () => VERSION, leavesOut: part => LEFT_OUT.includes(part),
+    networkChanged, getVersion: () => VERSION, leavesOut: part => LEFT_OUT.includes(part),
     getMemory: () => { const m = performance.memory; return `${m ? `${Math.round(m.usedJSHeapSize / 1048576)} MB of scripts in all of Spotify` : "-"}, ${crew.length} photo workers, ${line.length} photos waiting, ${searches.size} searches, ${document.getElementsByTagName("*").length} elements, computer: ${navigator.deviceMemory || "?"}+ GB, ${navigator.hardwareConcurrency} threads${pressure && `, processor ${pressure}`}`; },
     getSaved: () => `${listing}, ${ready.size} known, saving downloads: ${savesDownloads() ? "on" : "off"}, often played: ${often().length}${away ? ", waiting for a connection" : ""}`,
     setCrackle: on => { crackOn = on; ls.set("crackle", on ? "1" : "0"); if (on) startCrackle(); },

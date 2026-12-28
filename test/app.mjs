@@ -99,7 +99,7 @@ async function controls() {
   await o.page.click(".mine"); await o.wait(2500);
   ok("and can be removed", (await o.ui(() => __realVinyl.ui.engine.getState().source)) !== "own");
   await o.page.click(".gear"); await o.wait(1200);
-  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Normal,Big vinyl,Silver", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
+  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Normal,Big vinyl,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
   await shot(o, "settings");
   const wide = await o.page.$$eval(".set button", (l) => Math.max(...l.map((b) => b.getBoundingClientRect().right)));
   ok("all words are on the screen", wide <= 356, wide);
@@ -194,7 +194,74 @@ async function names() {
   }
   await finish(o, "names");
 }
-const parts = { start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow };
+// New albums wait for Wi-Fi, saved ones may use mobile data
+async function network() {
+  const searches = (o) => o.asked.filter((u) => /database\/search|musicbrainz/.test(u)).length, wifi = (o, on) => o.ui((on) => Phone.setPhone({ wifi: on }), on);
+  const later = (o, hours) => o.ui((h) => { const now = Date.now.bind(Date), by = h * 3600e3; Date.now = () => now() + by; }, hours);
+  const o = await open();
+  await wifi(o, false);
+  await o.play("a");
+  ok("on mobile data a new album gets a made-up vinyl", (await comes(o, ".rec.now")) && !(await visible(o, ".app > .credit")));
+  await o.wait(3000);
+  ok("and nothing at all is loaded for it", !o.asked.length, o.asked.join(" "));
+  await o.page.click(".choose");
+  ok("which the app explains", await has(o, ".toast", /Wi-Fi/));
+  await shot(o, "waits-for-wifi");
+  await o.ui(() => Phone.back());
+  await wifi(o, true);
+  ok("back on Wi-Fi the real one comes by itself", await comes(o, ".app > .credit"));
+  await o.wait(4000);
+  await wifi(o, false);
+  await o.play("b");
+  await o.wait(2500);
+  let before = o.asked.length;
+  await o.play("a");
+  ok("a saved album has its vinyl on mobile data", (await comes(o, ".app > .credit")) && o.asked.length === before, o.asked.slice(before).join(" "));
+  await o.play("b");
+  await o.wait(1500);
+  await later(o, 7);
+  before = o.asked.length;
+  await o.play("a");
+  const only = () => o.asked.slice(before);
+  ok("after six hours only its photo is loaded again", (await comes(o, ".app > .credit")) && only().length === 2 && /releases/.test(only()[0]) && /i\.discogs/.test(only()[1]), only().join(" "));
+  await o.play("b");
+  await o.wait(1500);
+  await later(o, 31 * 24);
+  before = searches(o);
+  await o.play("a");
+  ok("after a month it is still shown", await comes(o, ".app > .credit"));
+  await o.wait(11500);
+  ok("but newer ones aren't looked for on mobile data", searches(o) === before);
+  await wifi(o, true);
+  await o.play("b");
+  await o.wait(1500);
+  before = searches(o);
+  await o.play("a");
+  await o.wait(11500);
+  ok("on Wi-Fi they are", searches(o) > before);
+  await finish(o, "saved albums");
+}
+async function leaving() {
+  const o = await open(undefined, { delay: 2000 }), wifi = (on) => o.ui((on) => Phone.setPhone({ wifi: on }), on);
+  await wifi(true);
+  await o.play("a");
+  await o.wait(1000);
+  await wifi(false);
+  const before = o.asked.length;
+  await o.wait(6000);
+  ok("a search stops when Wi-Fi is gone", o.asked.length === before && !(await visible(o, ".app > .credit")), o.asked.slice(before).join(" "));
+  await o.page.click(".gear");
+  await o.wait(1200);
+  await shot(o, "settings");
+  ok("Wi-Fi is chosen from the start", (await o.page.getAttribute("[data-key=search] [value=wifi]", "aria-pressed")) === "true");
+  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+  ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 566) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
+  await o.page.click("[data-key=search] [value=any]");
+  await o.ui(() => Phone.back());
+  ok("with any network it is looked for right away", await comes(o, ".app > .credit"));
+  await finish(o, "leaving Wi-Fi");
+}
+const parts = { network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

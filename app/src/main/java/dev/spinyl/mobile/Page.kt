@@ -45,7 +45,7 @@ object Page {
     fun covers(context: Context) = File(context.cacheDir, "covers").apply { mkdirs() }
 
     /** Loads the page if it isn't there yet */
-    fun start(context: Context): WebView = web ?: create(context.applicationContext).also { web = it; it.loadUrl(ADDRESS) }
+    fun start(context: Context): WebView = web ?: create(context.applicationContext).also { web = it; Phone.followNetwork(context.applicationContext); it.loadUrl(ADDRESS) }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(app: Context) = WebView(MutableContextWrapper(app)).apply {

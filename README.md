@@ -41,7 +41,7 @@ After a change in `engine/` or `web/`, run `python3 web/build.py`. It puts the p
 
 ```
 python3 web/build.py --check   # the built page is up to date
-node test/app.mjs              # what the app does
+node test/app.mjs              # what the app does, also with and without Wi-Fi
 node test/arm.mjs              # the arm: with the song and under the finger, on every screen
 node test/motion.mjs           # every movement, frame by frame
 ```
@@ -50,7 +50,7 @@ The tests need [Playwright](https://playwright.dev) with its Chromium.
 
 ## What it asks, and whom
 
-The song's artist, album and title go to [Discogs](https://www.discogs.com) and [MusicBrainz](https://musicbrainz.org) with the [Cover Art Archive](https://coverartarchive.org) for the record, and to [LRCLIB](https://lrclib.net) for the lyrics, only when you open them. Nothing else leaves the phone. The Discogs token is stored in the app and sent only to Discogs.
+The song's artist, album and title go to [Discogs](https://www.discogs.com) and [MusicBrainz](https://musicbrainz.org) with the [Cover Art Archive](https://coverartarchive.org) for the record, and to [LRCLIB](https://lrclib.net) for the lyrics, only when you open them. Nothing else leaves the phone. On mobile data new albums aren't looked for and get a made-up vinyl until the phone is on Wi-Fi, unless you choose *Any network* in the settings. Another phone's hotspot usually counts as mobile data. Vinyls that were found before still show there, and only a Discogs photo that has run out is loaded again. The Discogs token is stored in the app and sent only to Discogs.
 
 This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC. Discogs photos may not be used commercially, are not shown when they are more than six hours out of date, and always have a "Data provided by Discogs" link next to them. Spinyl is not affiliated with Spotify.
 

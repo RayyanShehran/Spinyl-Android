@@ -193,6 +193,7 @@ function createPhoneUI(engine) {
         <div class=set>Clock size<div data-key=clock><button value=0>Small</button><button value=1>Normal</button><button value=2>Large</button></div></div>
         <div class=set>Lyrics<div data-key=lyrics><button value=edge>Big vinyl</button><button value=whole>Whole vinyl</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
+        <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
@@ -1057,7 +1058,7 @@ function createPhoneUI(engine) {
   /* The settings */
   function drawOptions() {
     for (const group of all(".set > div")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver" }[key]);
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { clock: "1", lyrics: "edge", arm: "silver", search: "wifi" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
@@ -1068,6 +1069,7 @@ function createPhoneUI(engine) {
     const { key } = group.dataset;
     if (key === "lock") return phone.send("lock", value === "1");
     settings.set("phone-" + key, value);
+    if (key === "search") engine.networkChanged();
     drawOptions();
     draw();
   });
@@ -1137,6 +1139,7 @@ function createPhoneUI(engine) {
     /* What Android allows and how the phone is set: see Page.kt */
     setPhone(now) {
       has = { ...has, ...now };
+      if ("wifi" in now && now.wifi !== phone.wifi) (phone.wifi = now.wifi), engine.networkChanged();
       drawOptions();
       drawSetup();
       drawClock();

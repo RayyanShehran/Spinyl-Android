@@ -5,7 +5,12 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.text.format.DateFormat
@@ -18,6 +23,26 @@ object Phone {
     private fun saved(context: Context) = context.getSharedPreferences("spinyl", Context.MODE_PRIVATE)
     fun lock(context: Context) = saved(context).getBoolean("lock", false)
     private fun setLock(context: Context, on: Boolean) = saved(context).edit().putBoolean("lock", on).apply()
+
+    /** Wi-Fi or a cable, but not the hotspot of another phone, as far as Android can tell. The page looks for new vinyls only then. */
+    private var wifi = false
+    private fun free(network: NetworkCapabilities?) = network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+        (network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || network.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+
+    private var following = false
+
+    /** For as long as the app runs */
+    fun followNetwork(app: Context) {
+        if (following) return
+        following = true
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        wifi = free(manager.getNetworkCapabilities(manager.activeNetwork))
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = now(free(capabilities))
+            override fun onLost(network: Network) = now(false)
+            private fun now(on: Boolean) { if (on != wifi) { wifi = on; Page.tellPhone() } }
+        }, Handler(Looper.getMainLooper()))
+    }
 
     private fun self(context: Context) = ComponentName(context, NowPlaying::class.java)
     private fun hasAccess(context: Context) = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
@@ -33,6 +58,7 @@ object Phone {
             .put("overlay", Settings.canDrawOverlays(context))
             .put("lock", lock(context))
             .put("dark", colors != null && colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0)
+            .put("wifi", wifi)
             .put("h24", DateFormat.is24HourFormat(context))
     }
 
