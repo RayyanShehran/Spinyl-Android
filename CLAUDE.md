@@ -25,7 +25,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 ## Rules
 
 - Never edit `engine/`. Change it in the desktop repo, or for the phone only with a `swap()` in `web/build.py`.
-- Discogs photos: not commercial, not shown once six hours old, always with the "Data provided by Discogs" link.
+- Discogs photos: not commercial, not shown once six hours old, also right after the phone slept (`takeOffOld`), always with the "Data provided by Discogs" link. Requests name the app and its version (`Page.kt`), and their "not affiliated" notice stays in Settings.
 - Keep the service's name `NowPlaying`, the id `dev.spinyl.mobile`, the signing key and the stored names that start with `real-vinyl`. Otherwise people lose their access, updates or settings.
 - No keys, tokens, real covers, record photos or lyrics in the repo.
 
@@ -41,7 +41,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Only a tap on the vinyl or its cover changes the view. Lyrics turn the page sideways.
 - A long song name gets smaller. The vinyl, its cover and the arm keep one place and size with every name.
 - Quick taps make one movement to the last target. The app moves at the lock screen's speed.
-- Settings are big words and dots, not Android's usual switches.
+- Settings are big words and dots, not Android's usual switches. The vinyl spins in the middle at the bottom, without its arm.
 
 ## Easy to get wrong
 

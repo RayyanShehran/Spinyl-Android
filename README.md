@@ -126,6 +126,7 @@ The tests need [Playwright](https://playwright.dev) with its Chromium.
 - The title, artist, album and length go to [LRCLIB](https://lrclib.net) when you open the lyrics.
 - **Find a photo** opens a Google image search for the album in your browser.
 - The Discogs token is stored in the app and sent only to Discogs.
+- Requests to these sites name the app and its version, as Discogs asks.
 
 ## Photos and credits
 
