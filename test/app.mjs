@@ -378,8 +378,8 @@ async function names() {
         const line = name.getBoundingClientRect(), under = document.querySelector(".about .album").getBoundingClientRect(), time = box(document.querySelector(".time"));
         return { n: big.children.length, size, x: text.left, X: text.right, top: line.top + size * 0.13, Y: line.bottom, gap: time.left - under.right, end: time.right };
       });
-      const vinyl = covered ? 82 + 0.66 * 220 + 220 : 84 + 372;
-      ok(`the name "${title.slice(0, 30)}" fits${covered ? " with the cover" : ""}`, r.n === 1 && r.size >= 28 && r.x >= 19 && r.X <= 341 && r.top >= vinyl + 12 && Math.abs(r.Y - 570) < 1 && r.gap >= 15 && r.end <= 341, JSON.stringify(r));
+      const vinyl = covered ? 238 + 228 : 84 + 372;
+      ok(`the name "${title.slice(0, 30)}" fits${covered ? " with the cover" : ""}`, r.n === 1 && r.size >= 26 && r.x >= 19 && r.X <= 341 && r.top >= vinyl + 12 && Math.abs(r.Y - 570) < 1 && r.gap >= 15 && r.end <= 341, JSON.stringify(r));
       const link = await o.ui(() => { const b = document.querySelector(".app > .around text").getBoundingClientRect(); return { x: b.left, X: b.right, bottom: b.bottom }; });
       ok(`the link along the vinyl is above "${title.slice(0, 30)}"${covered ? ", with the cover" : ""}`, link.x >= 4 && link.X <= 356 && link.bottom <= r.top + 2, `${JSON.stringify(link)} ${r.top}`);
       await shot(o, `name-${covered ? "cover-" : ""}${i}`);
@@ -615,12 +615,15 @@ async function skipping() {
   ok("a cover that takes longer is never an empty square", !(await look(() => seen.empty)) && (await o.page.textContent(".big > :last-child")) === "Fresh", JSON.stringify(await look(() => seen)));
   slow = 0;
   // The vinyl and the needle keep clear of a long name
+  const places = new Set();
   for (const title of ["It's Gettin' Better (Man!!)", "Harder, Better, Faster, Stronger and then a few more words", "505"]) {
-    await o.play("a", { title, id: "spotify:track:" + title.length }); await comes(o, ".rec.now"); await o.wait(2200);
+    await o.play("a", { title, id: "spotify:track:" + title.length }); await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99); await o.wait(2200);
     const [low, name] = await o.ui(() => [Math.max(...[0, 0.5, 1].map((p) => __realVinyl.ui.getNeedle(p).y), document.querySelector(".rec.now").getBoundingClientRect().bottom), document.querySelector(".big > :last-child").getBoundingClientRect().top]);
     ok(`with its cover the vinyl keeps clear of "${title.slice(0, 12)}"`, low < name + 2, `${low} ${name}`);
+    places.add(await o.ui(() => [".cover.now", ".rec.now"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.top, b.width].map(Math.round); }).join()));
     await shot(o, `name-${title.length}`);
   }
+  ok("and has the same place and size with each name", places.size === 1, [...places].join(" | "));
   // The lock screens
   await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(500);
   for (let i = 0; i < 3; i++) {

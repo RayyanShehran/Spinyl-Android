@@ -74,8 +74,7 @@ function phLock(up, i, z, one) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_LESS = 0.94; // the size of the cover and its vinyl when the name under them takes more than one line
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [60, 94, 240], under: [66, 238, 228], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -136,8 +135,9 @@ function phColors(art, ground, chosen) {
   return { auto, light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
 }
 
-/* A song's name in the app: one line of up to 56, or two of up to 46 or three of up to 32 where one or two would be smaller than 40.
- * Gives its lines and size, or no lines if even three have to be cut off. */
+/* A song's name in the app: one line of up to 56, two of up to 36 where one would be smaller than 40, or three of 26 where even two
+ * would be smaller than that. So the vinyl above has the same place with every name. Gives its lines and size, or no lines if even
+ * three have to be cut off. */
 const PH_NAMES = new Map(), PH_FONT = "800 100px Figtree, Inter, system-ui, sans-serif";
 function phName(text) {
   if (PH_NAMES.has(text)) return PH_NAMES.get(text);
@@ -150,11 +150,11 @@ function phName(text) {
   if (words.length < 25) for (const n of [1, 2, 3]) {
     const all = cuts(words, n);
     if (!all.length) break;
-    const lines = all.reduce((a, b) => (wide(b) <= wide(a) ? b : a)), size = Math.min([56, 46, 32][n - 1], 31200 / wide(lines));
+    const lines = all.reduce((a, b) => (wide(b) <= wide(a) ? b : a)), size = Math.min([56, 36, 26][n - 1], 31200 / wide(lines));
     if (size > best.size) best = { lines, size };
-    if (size >= 40) break;
+    if (size >= [40, 26, 0][n - 1]) break;
   }
-  if (best.size < 28) best = { lines: null, size: 28 };
+  if (best.size < 26) best = { lines: null, size: 26 };
   PH_NAMES.set(text, best);
   return best;
 }
@@ -519,10 +519,9 @@ function createPhoneUI(engine) {
   }
   function poseApp(at, high) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false);
-    const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
-    const cover = fits(PH_APP.cover), [, y, s] = cover;
+    const V = (box) => centered(box, true), cover = PH_APP.cover, [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
-    const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
+    const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(PH_APP.under), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
@@ -726,7 +725,7 @@ function createPhoneUI(engine) {
     const here = root.classList.contains("discogs") ? 1 : 0, close = (c) => 1 - Math.min(1, Math.abs(aside(c)) / 360);
     const near = h > 0 ? Math.max(0, ...kinds.map((k) => (k.link ? seenIn(k) * close(k.crate) : 0))) : 0;
     const view = moves.cover?.to ? "cover" : moves.middle?.to ? "middle" : "alone";
-    putAround($(".app > .around"), record, AROUND[view][!song ? 2 : moves.name?.to ? 1 : 0], still("cover", "middle", "name", "options", "list", "lyrics"), view === "cover");
+    putAround($(".app > .around"), record, AROUND[view][!song ? 2 : highName ? 1 : 0], still("cover", "middle", "options", "list", "lyrics"), view === "cover");
     show($(".app > .credit"), !setupOpen ? 0.8 * upright * first(set) * first(h) * here : 0);
     if (h > 0) {
       for (const k of kinds) {
@@ -1054,21 +1053,21 @@ function createPhoneUI(engine) {
     if (!old || !had || document.hidden) return void old?.remove();
     old.className = "gone";
     const by = window.Phone.wentBack() ? -40 : 40;
-    old.animate([{ opacity: clear }, { opacity: 0, offset: 0.5 }, { opacity: 0, transform: `translateX(${-by}px)` }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
-    now.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
+    old.animate([{ opacity: clear }, { opacity: 0, offset: 0.4 }, { opacity: 0, transform: `translateX(${-by}px)` }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
+    now.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 0, offset: 0.5 }, { opacity: 1, transform: "none" }], { duration: 700, easing: "ease-in-out" });
   }
 
   const writeBig = (span, text) => {
     const { lines, size } = phName(text);
-    span.style.font = PH_FONT.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 30).toFixed(2)}px`);
+    span.style.font = PH_FONT.replace("100px", `${size.toFixed(2)}px/${(lines ? size * 0.98 : 26).toFixed(2)}px`);
     span.classList.toggle("cut", !lines);
     if (lines) span.replaceChildren(...lines.map((l) => Object.assign(document.createElement("span"), { textContent: l }))); else span.append(Object.assign(document.createElement("span"), { textContent: text }));
   };
+  let highName = false; // then the link along the vinyl goes elsewhere
   const sayBig = (text) => {
-    const inPlace = say($(".big"), text, (span) => writeBig(span, text));
-    // On top of a name with more than one line the cover, its vinyl and the arm are a little smaller
-    go("name", ($(".big").lastElementChild?.offsetHeight || 0) > 70 ? 1 : 0, moves.slide.time ? 700 : 0);
-    return inPlace;
+    const { lines, size } = phName(text);
+    highName = !lines || lines.length * size > 60;
+    return say($(".big"), text, (span) => writeBig(span, text));
   };
   // The size of a name can only be told once its font is there
   Promise.all(["800 100px Figtree", "800 100px Inter"].map((f) => document.fonts.load(f))).then(() => { PH_NAMES.clear(); if (song) $(".big").dataset.text = "", sayBig(player.data.item?.metadata.title || ""); });
