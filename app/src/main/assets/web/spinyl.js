@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "a33e2fd";
+  const VERSION = "446e402";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2744,7 +2744,7 @@ function createPhoneUI(engine) {
     const img = Object.assign(new Image(), { src: url });
     await img.decode();
     const c = document.createElement("canvas"), x = c.getContext("2d");
-    c.width = c.height = size;
+    c.width = c.height = Math.max(1, size); // an empty canvas can't be drawn
     x.imageSmoothingQuality = "high";
     x.beginPath(); x.arc(size / 2, size / 2, size / 2, 0, 7); x.clip();
     x.drawImage(img, 0, 0, size, size);
@@ -3719,8 +3719,8 @@ function createPhoneUI(engine) {
   function loadNear() {
     const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
     for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
-      k.disc.width = 0;
-      const small = k.small?.of === k.made ? k.small.disc : null;
+      const small = k.made && k.small?.of === k.made ? k.small.disc : null; // only made-up ones have one
+      if (k.disc !== small) k.disc.width = 0;
       Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
     }
     const start = (k, quick, then) => { k.busy = true; press(k, quick).then(() => { k.busy = false; then?.(); loadNear(); }); };
@@ -3754,7 +3754,7 @@ function createPhoneUI(engine) {
   function fillAhead() {
     clearTimeout(filling);
     filling = setTimeout(() => {
-      if (document.hidden || mode !== "app" || sheet || lyricsOn || setupOpen || !song || kindsOf === song.album || moves.vinyl.to !== 1 || (phone.wifi === false && look("search", "wifi") !== "any")) return;
+      if (document.hidden || !innerWidth || mode !== "app" || sheet || lyricsOn || setupOpen || !song || kindsOf === song.album || moves.vinyl.to !== 1 || (phone.wifi === false && look("search", "wifi") !== "any")) return;
       fillList(true, true);
     }, 2500);
   }
