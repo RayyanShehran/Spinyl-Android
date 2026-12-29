@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "446e402";
+  const VERSION = "cc4d884";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -889,7 +889,7 @@
     return { base: pigment(base), inks: inks.map(pigment), busy: edges / px.length };
   }
 
-  function pressCover(cover, look, design, color, seed, size) {
+  function pressCover(cover, look, design, color, seed, size, draft = false) {
     const c = new OffscreenCanvas(size, size), x = c.getContext("2d", { willReadFrequently: true }), R = size / 2, all = [look.base, ...look.inks], base = all[color] || all[0], inks = all.filter(p => p !== base);
     let state = seed >>> 0 || 1; const rnd = () => { state = Math.imul(state ^ (state >>> 15), state | 1); state ^= state + Math.imul(state ^ (state >>> 7), state | 61); return ((state ^= state >>> 14) >>> 0) / 4294967296; };
     const css = (p, a = 1) => `rgb(${p.map(v => Math.round(v)).join(" ")} / ${a})`, light = p => 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2];
@@ -946,11 +946,30 @@
     const gaps = []; for (let r = 0.9; r > 0.46; r -= 0.075 + 0.05 * rnd()) gaps.push(r); // between the songs
     const rings = new Float32Array(R + 2 | 0); for (let i = 0; i < rings.length; i++) rings[i] = (rnd() - 0.5) * 0.05 + (noise(i * 0.09, 3) - 0.5) * 0.07;
     const pale = light(base) > 150;
+    const swirl = (dx, dy, r) => {
+        let p0, p1, p2;
+        // Swirls that are dragged round and outwards by the press
+        const turn = 0.9 * (1 - r), ct = Math.cos(turn), st = Math.sin(turn), u = (dx * ct - dy * st) * 1.7 + 5, v = (dx * st + dy * ct) * 1.7 + 5;
+        const a = fbm(u, v, 4), b = fbm(u + 7.3, v + 2.9, 4), s = u + 2.6 * (a - 0.5), t = v + 2.6 * (b - 0.5);
+        const cloud = 0.88 + 0.24 * fbm(s * 1.6 + 3, t * 1.6 + 8, 4); p0 = base[0] * cloud; p1 = base[1] * cloud; p2 = base[2] * cloud;
+        for (let q = 0; q < inks.length; q++) {
+          const f = fbm(s * 1.25 + 31 * q + 11, t * 1.25 + 13 * q, 5), vein = 1 - Math.abs(2 * f - 1), body = step(0.55 + 0.04 * q, 0.7 + 0.03 * q, f);
+          const m = Math.min(0.96, 0.9 * body + 0.75 * step(0.93, 0.995, vein) * step(0.4, 0.6, fbm(s * 0.9 + 50 + q * 9, t * 0.9, 2))), ink = inks[q];
+          p0 += (ink[0] - p0) * m; p1 += (ink[1] - p1) * m; p2 += (ink[2] - p2) * m;
+        }
+        return [p0, p1, p2];
+    };
+    const between = draft && (marbled || paint) && (() => {
+      const n = (size >> 1) + 2, map = new Float32Array(3 * n * n), of = marbled ? swirl : paint;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const dx = (2 * i + 0.5 - R) / R, dy = (2 * j + 0.5 - R) / R, r = Math.hypot(dx, dy); if (r > 0.32 && r < 1.02) map.set(of(dx, dy, r), 3 * (j * n + i)); }
+      return (i, j) => { const a = 3 * ((j >> 1) * n + (i >> 1)), b = a + 3 * (i & 1), c = 3 * n * (j & 1); return [0, 1, 2].map(k => (map[a + k] + map[b + k] + map[a + c + k] + map[b + c + k]) / 4); };
+    })();
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const dx = (i + 0.5 - R) / R, dy = (j + 0.5 - R) / R, r = Math.hypot(dx, dy), k = (j * size + i) * 4; if (r > 1.003) { o[k + 3] = 0; continue; }
       if (r < 0.33) continue; // under the label
       let p0 = o[k], p1 = o[k + 1], p2 = o[k + 2];
-      if (marbled) {
+      if (marbled && between) [p0, p1, p2] = between(i, j);
+      else if (marbled) {
         // Swirls that are dragged round and outwards by the press
         const turn = 0.9 * (1 - r), ct = Math.cos(turn), st = Math.sin(turn), u = (dx * ct - dy * st) * 1.7 + 5, v = (dx * st + dy * ct) * 1.7 + 5;
         const a = fbm(u, v, 4), b = fbm(u + 7.3, v + 2.9, 4), s = u + 2.6 * (a - 0.5), t = v + 2.6 * (b - 0.5);
@@ -962,8 +981,8 @@
         }
       }
       if (paint) {
-        const [m, n, bright] = paint(dx, dy, r); p0 = mix(mix(base[0], second[0], m), third[0], n) * bright; p1 = mix(mix(base[1], second[1], m), third[1], n) * bright; p2 = mix(mix(base[2], second[2], m), third[2], n) * bright;
-        const f = spark && spark[Math.min(2 * cells - 1, (dy + 1) * cells | 0) * 2 * cells + Math.min(2 * cells - 1, (dx + 1) * cells | 0)];
+        const [m, n, bright] = between ? between(i, j) : paint(dx, dy, r); p0 = mix(mix(base[0], second[0], m), third[0], n) * bright; p1 = mix(mix(base[1], second[1], m), third[1], n) * bright; p2 = mix(mix(base[2], second[2], m), third[2], n) * bright;
+        const f = !spark ? 0 : spark[Math.min(2 * cells - 1, (dy + 1) * cells | 0) * 2 * cells + Math.min(2 * cells - 1, (dx + 1) * cells | 0)];
         if (f) { const tone = design === "galaxy" ? [255, 252, 244] : f > 0.7 ? [255, 250, 235] : second, a = design === "galaxy" ? f : 0.75 * f; p0 = mix(p0, tone[0], a); p1 = mix(p1, tone[1], a); p2 = mix(p2, tone[2], a); }
       }
       // Grooves: fine rings that catch a little light, dark lines between the songs, a smooth rim and run-out
@@ -987,14 +1006,14 @@
   }
 
   const pressers = [], HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); let pressing = 0, pressed = 0; // ends after a short rest, like the ones that check photos
-  function press(cover, made, seed, size = FULL) {
+  function press(cover, made, seed, size = FULL, draft = false) {
     const [design, color] = made.split(":");
     let presser = pressers.reduce((a, b) => (a && a.jobs <= b.jobs ? a : b), null);
     if (!presser || (presser.jobs && pressers.length < HANDS)) pressers.push(presser = Object.assign(new Worker(URL.createObjectURL(new Blob([`${TIDY}const asText=${asText};${readCover};${pressCover};
-      onmessage=async({data:{cover,design,color,seed,size},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size);to.postMessage(await asText(await c.convertToBlob({type:"image/webp",quality:.94})))}catch(e){to.postMessage(null)}finally{cover.close();tidy()}}`], { type: "text/javascript" }))), { jobs: 0 }));
+      onmessage=async({data:{cover,design,color,seed,size,draft},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size,draft);if(draft){const p=c.transferToImageBitmap();return to.postMessage(p,[p])}to.postMessage(await asText(await c.convertToBlob({type:"image/webp",quality:.94})))}catch(e){to.postMessage(null)}finally{cover.close();tidy()}}`], { type: "text/javascript" }))), { jobs: 0 }));
     return new Promise((res, rej) => { const { port1, port2 } = new MessageChannel(); clearTimeout(pressed); pressing++; presser.jobs++;
       port1.onmessage = ({ data }) => { port1.close(); presser.jobs--; if (!--pressing) pressed = setTimeout(() => { for (const p of pressers.splice(0)) p.terminate(); }, REST); data ? res(data) : rej(new Error("design")); }; presser.onerror = rej;
-      presser.postMessage({ cover, design, color: +color || 0, seed, size }, [port2]); });
+      presser.postMessage({ cover, design, color: +color || 0, seed, size, draft }, [port2]); });
   }
   // The designs for an album, the one that suits it best first. The same album always gets the same ones.
   // A design is a style and the number of the cover's color that the vinyl has, such as "marbled:1".
@@ -1011,7 +1030,7 @@
     const dull = Math.max(...base) - Math.min(...base) < 60, colored = seed & 4 ? ["marbled", "splatter"] : ["splatter", "marbled"], order = dull ? ["picture disc", ...colored] : [...colored, "picture disc"];
     const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });
     const before = designed?.cover; if (before) setTimeout(() => giveBack(before), 30e3);
-    designed = { id: song.id, cover, designs: [...order, ...STYLES.filter(s => !order.includes(s))].map(s => make(s + ":0")), make, colors: [base, ...inks], small: made => press(cover, made, seed, 480) }; return designed.designs;
+    designed = { id: song.id, cover, designs: [...order, ...STYLES.filter(s => !order.includes(s))].map(s => make(s + ":0")), make, colors: [base, ...inks], small: made => press(cover, made, seed, FULL, true) }; return designed.designs;
   }
   // ---------- "Check my albums": looks up many albums in one go, and shows what became of every photo ----------
   const CHECK = 30, THUMB = 96;
@@ -2739,15 +2758,16 @@ function createPhoneUI(engine) {
     });
     return (looks = { size, shadow, sheen, pad });
   }
-  /* A picture cut to the circle, as large as it is on the screen */
-  async function discOf(url, size = across()) {
-    const img = Object.assign(new Image(), { src: url });
-    await img.decode();
+  /* A picture, or the address of one, cut to the circle, as large as it is on the screen */
+  async function discOf(from, size = across()) {
+    const img = typeof from === "string" ? Object.assign(new Image(), { src: from }) : from;
+    await img.decode?.();
     const c = document.createElement("canvas"), x = c.getContext("2d");
     c.width = c.height = Math.max(1, size); // an empty canvas can't be drawn
     x.imageSmoothingQuality = "high";
     x.beginPath(); x.arc(size / 2, size / 2, size / 2, 0, 7); x.clip();
     x.drawImage(img, 0, 0, size, size);
+    img.close?.();
     return c;
   }
   function drawOthers({ h = 0 }) {
@@ -2793,11 +2813,7 @@ function createPhoneUI(engine) {
         if (k.disc) {
           pen.globalAlpha = seen * there;
           pen.rotate(angle);
-          // A small one is cut out here again: enlarged, its own edge would be jagged
-          const more = k.rough ? 1 : 0;
-          if (more) { pen.save(); pen.imageSmoothingQuality = "high"; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.clip(); }
-          pen.drawImage(k.disc, -half - 3 * more, -half - 3 * more, size + 6 * more, size + 6 * more);
-          if (more) pen.restore();
+          pen.drawImage(k.disc, -half, -half, size, size);
           pen.rotate(-angle);
           pen.drawImage(sheen, -half, -half);
         }
@@ -3713,37 +3729,35 @@ function createPhoneUI(engine) {
   }
   let loading = 0, wanted = null; // tapped before its picture was there
   const HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); // how many are made up at once, as in web/build.py
-  const SMALL = 480; // px, as designed.small makes them
   const FAR = 6; // the pictures of those further away are given back
   /* The ones on the screen get their pictures first, then those at the front of the other crate and the next ones */
   function loadNear() {
     const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
-    for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
-      const small = k.made && k.small?.of === k.made ? k.small.disc : null; // only made-up ones have one
-      if (k.disc !== small) k.disc.width = 0;
-      Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
+    for (const k of kinds) if (k.disc && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
+      k.disc.width = 0;
+      Object.assign(k, { disc: null, rough: false, old: !!k.made });
     }
     const start = (k, quick, then) => { k.busy = true; press(k, quick).then(() => { k.busy = false; then?.(); loadNear(); }); };
     // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
     for (const k of near(0, [0, 1, 2, 3])) if (k && !k.made && !k.disc && !k.failed && !k.busy) start(k);
-    // A made-up one takes a phone about half a second. As small pictures all of them are there at once, and then come the sharp ones.
-    // Only the one in front gets sharp before that, as it is the one that is looked at.
+    // Made-up ones take a phone a while, so all of them come as drafts first, those next to the one in front before the others. A draft
+    // looks like the finished one, see web/build.py, so nobody sees the change.
     const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to);
     while (loading < HANDS) {
-      const small = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
+      const drafts = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
       const sharp = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].filter((k) => k && (!k.disc || k.old) && !k.failed && !k.busy);
-      const first = sharp.find((k) => k.made && k.rough && distance(k) < 0.5 && k.crate === c), k = first || small[0] || sharp[0];
+      const k = drafts[0] || sharp[0];
       if (!k) return;
       loading++;
-      start(k, !first && k === small[0], () => { loading--; });
+      start(k, k === drafts[0], () => { loading--; });
     }
   }
   async function press(k, quick) {
     try {
-      const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url, quick ? SMALL : undefined);
+      const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url);
       if (look === k.made) { // not in another color meanwhile
         if (!k.disc) k.since = performance.now();
-        Object.assign(k, quick ? { disc, rough: true, small: { of: look, disc } } : { url, disc, old: false, rough: false });
+        Object.assign(k, quick ? { disc, rough: true } : { url, disc, old: false, rough: false });
         draw();
         if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
@@ -3819,7 +3833,7 @@ function createPhoneUI(engine) {
     if (!k) return;
     if (isWorn(k) || !k.use) return closeAll();
     if (!k.disc || (k.old && !k.rough)) return void (wanted = k); // still being made
-    // A small one is on until the engine has made the sharp one
+    // A draft is on until the engine has made the finished one
     wanted = null;
     // From here on it is the record itself, so it goes under the arm and the cover like any other
     before.width = before.height = k.disc.width;
@@ -4171,7 +4185,7 @@ function createPhoneUI(engine) {
       const [x, y] = [box[0] + ((pivot[0] - Math.sin(a) * L) / 100) * box[2], box[1] + ((pivot[1] + Math.cos(a) * L) / 100) * box[2]];
       return { x: innerWidth / 2 + scale * (x * Math.cos(t) - y * Math.sin(t)), y: innerHeight / 2 + scale * (x * Math.sin(t) + y * Math.cos(t)) };
     },
-    getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }), getCrates: () => kinds.map(({ made, disc, rough }) => ({ made: !!made, there: !!disc, sharp: !!disc && !rough })),
+    getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }), getCrates: () => kinds.map(({ made, disc, rough }) => ({ made: !!made, there: !!disc, sharp: !!disc && !rough })), getDiscs: () => kinds.filter((k) => k.made).map(({ made, disc, rough }) => ({ made, disc, rough })),
   };
 }
 
