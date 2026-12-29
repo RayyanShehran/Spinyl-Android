@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.core.net.toUri
@@ -44,12 +43,12 @@ object Phone {
     }
 
     private fun self(context: Context) = ComponentName(context, NowPlaying::class.java)
-    private fun hasAccess(context: Context) = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+    fun hasAccess(context: Context) = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
         .split(":").any { ComponentName.unflattenFromString(it) == self(context) }
 
     fun describe(context: Context): JSONObject {
         val access = hasAccess(context)
-        if (access && !NowPlaying.isRunning) NotificationListenerService.requestRebind(self(context))
+        if (access) Player.start(context) else Player.stop()
         return JSONObject()
             .put("listener", access)
             .put("overlay", Settings.canDrawOverlays(context))

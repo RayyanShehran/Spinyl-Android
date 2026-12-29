@@ -180,7 +180,7 @@ async function controls() {
   ok("and they are gone", !(await visible(o, ".lyr")) && (await visible(o, ".controls")));
   await o.page.click(".controls .words"); await o.wait(1300);
   const size = () => o.ui(() => document.querySelector(".rec.now").getBoundingClientRect().width), press = async () => o.page.mouse.click(...(await o.spot())), big = await size();
-  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
+  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
   await press(); await o.wait(1200); await shot(o, "lyrics-whole");
   ok("a tap on the vinyl beside the lyrics makes it smaller", (await size()) < big * 0.9 && (await inPlace()) && (await mode(o)).lyricsOn, `${big} ${await size()}`);
   await press(); await o.wait(300); await press(); await o.wait(1100);
@@ -188,7 +188,7 @@ async function controls() {
   await press(); await o.wait(1200);
   ok("and the next makes it big again", Math.abs((await size()) - big) < 1 && (await inPlace()), await size());
   await press(); await o.wait(1200);
-  await o.page.click(".lyr .words .now ~ button");
+  await o.page.click(".lyr .words:not([inert]) .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
   await finish(o, "controls");
 }
@@ -266,6 +266,10 @@ async function nothing() {
       if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(a.s + " over " + b.s); }));
     return out.join("; ");
   });
+  // Opened before anything played, with the view that has the cover
+  await o.ui(() => localStorage.setItem("real-vinyl:phone-cover", "1")); await o.page.reload(); await o.wait(1500);
+  ok("without a song yet there is no empty cover", (await visible(o, ".app .empty b")) && !(await visible(o, ".world .cover")) && !(await visible(o, ".arm")));
+  await o.ui(() => localStorage.setItem("real-vinyl:phone-cover", "")); await o.page.reload(); await o.wait(1500);
   const turned = () => o.ui(() => __realVinyl.ui.engine.getAngle());
   await o.play("a"); await o.wait(4500);
   await o.play(null); await o.wait(2000);
@@ -436,7 +440,7 @@ async function leaving() {
   await o.wait(1200);
   await shot(o, "settings");
   ok("Wi-Fi is chosen from the start", (await o.page.getAttribute("[data-key=search] [value=wifi]", "aria-pressed")) === "true");
-  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = (e.matches(".change") ? e.querySelector("svg") : r).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
   ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 566) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
   await o.page.click("[data-key=search] [value=any]");
   await o.ui(() => Phone.back());
@@ -613,6 +617,18 @@ async function early() {
   await o.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => k.made && k.sharp).length >= 4, null, { timeout: 20000 }).catch(() => {});
   ok("those at the front get sharp", (await crates()).filter((k) => k.sharp).length >= 4);
   await o.ui(() => Phone.back()); await o.wait(1200);
+  // Pictures that take long. A plain black disc in their place was taken for the vinyl itself.
+  const slow = await open();
+  await slow.play("a"); await slow.page.waitForFunction(() => __realVinyl.ui.engine.getRecords().records.length > 0); await slow.wait(900);
+  await slow.ui(() => { const decode = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = async function () { await new Promise((d) => setTimeout(d, 3500)); return decode.call(this); }; });
+  await slow.page.click(".controls .choose"); await slow.wait(900);
+  await slow.page.mouse.move(180, 480); await slow.page.mouse.down(); await slow.page.mouse.move(180, 660, { steps: 8 }); await slow.page.mouse.up(); await slow.wait(600);
+  const inFront = () => slow.ui(() => Math.max(...[...document.querySelectorAll(".deck")].map((c) => (c.width > 1 && +c.style.opacity > 0 ? c.getContext("2d").getImageData(c.width / 2, c.height * 0.72, 1, 1).data[3] : 0))));
+  let waiting = 0;
+  for (let i = 0; i < 20 && !waiting; i++) waiting = await inFront(), await slow.wait(100);
+  await slow.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => !k.made).every((k) => k.there)); await slow.wait(600);
+  ok("a vinyl that is still on its way is only hinted at", waiting > 0 && waiting < 70 && (await inFront()) === 255, `${waiting} ${await inFront()}`);
+  await finish(slow, "early, slow pictures");
   const words = () => o.ui(() => { const e = document.querySelector(".lyr"), s = getComputedStyle(e); return [s.visibility, +s.opacity, e.inert].join(); });
   const b = await (await o.page.$(".controls .words")).boundingBox();
   ok("the lyrics are not drawn until they are needed", (await words()).startsWith("hidden"), await words());

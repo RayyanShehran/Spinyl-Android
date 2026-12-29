@@ -162,6 +162,12 @@ async function app() {
   await during(o, "app: two skips at once", async () => { await o.play("b", { position: 0 }); await o.wait(300); await o.play("a", { position: 0 }); await o.wait(1200); await o.play("b", { position: 0 }); await o.wait(1300); await o.play("a", { position: 0 }); }, 7000, true);
   await o.tap(); await o.wait(1000); await o.tap();
   await o.wait(1500);
+  // Sideways there is more room, so the cover has to go further to be out of sight before it is taken away
+  await o.ui(() => { window.cut = []; let was = 0; (function look() { const e = document.querySelector(".cover.now"), b = e.getBoundingClientRect(), on = +e.style.opacity > 0.5; if (on !== !!was && b.right > 0 && b.left < innerWidth && b.bottom > 0 && b.top < innerHeight && was !== 0) cut.push([b.left, b.top, b.right, b.bottom].map(Math.round).join(" ")); was = on; requestAnimationFrame(look); })(); });
+  await during(o, "app: the lyrics open over the cover", () => o.page.click(".controls .words"));
+  await during(o, "app: a tap on the vinyl beside the lyrics", () => o.tap());
+  await during(o, "app: the lyrics close over the cover", () => o.ui(() => Phone.back()));
+  say("app: the cover is out of sight before it goes", await o.ui(() => cut));
   await during(o, "app: another album with the cover on", () => o.play("b", { position: 0 }), 3500, true);
   await o.browser.close();
   if (o.errors.length) say("app: errors", o.errors);

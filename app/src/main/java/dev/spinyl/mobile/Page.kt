@@ -99,7 +99,7 @@ object Page {
     fun call(function: String, arguments: String = "", then: ((String) -> Unit)? = null) {
         if (ready) web?.evaluateJavascript("Phone.$function?.($arguments)") { then?.invoke(it) } else then?.invoke("null")
     }
-    fun tellSong() = call("setState", NowPlaying.state?.toString() ?: "null")
+    fun tellSong() = call("setState", Player.state()?.toString() ?: "null")
     /** How far the camera comes down from the top of the screen, as the page counts */
     var room = 0f
         set(value) { if (value != field) { field = value; tellRoom() } }
@@ -117,7 +117,7 @@ object Page {
     private fun heard(what: String, message: JSONObject) {
         val here = host
         when (what) {
-            "play", "pause", "next", "back", "seek" -> NowPlaying.command(what, message.optLong("value"))
+            "play", "pause", "next", "back", "seek" -> Player.command(what, message.optLong("value"))
             "ready" -> {
                 ready = true
                 tellPhone()
