@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "c9f1d3e";
+  const VERSION = "b06e2c3";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -986,13 +986,14 @@
     return c;
   }
 
-  let presser = null, pressing = 0, pressed = 0; // ends after a short rest, like the ones that check photos
+  const pressers = [], HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); let pressing = 0, pressed = 0; // ends after a short rest, like the ones that check photos
   function press(cover, made, seed, size = FULL) {
     const [design, color] = made.split(":");
-    presser ||= new Worker(URL.createObjectURL(new Blob([`${TIDY}const asText=${asText};${readCover};${pressCover};
-      onmessage=async({data:{cover,design,color,seed,size},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size);to.postMessage(await asText(await c.convertToBlob({type:"image/webp",quality:.94})))}catch(e){to.postMessage(null)}finally{cover.close();tidy()}}`], { type: "text/javascript" })));
-    return new Promise((res, rej) => { const { port1, port2 } = new MessageChannel(); clearTimeout(pressed); pressing++;
-      port1.onmessage = ({ data }) => { port1.close(); if (!--pressing) pressed = setTimeout(() => { presser.terminate(); presser = null; }, REST); data ? res(data) : rej(new Error("design")); }; presser.onerror = rej;
+    let presser = pressers.reduce((a, b) => (a && a.jobs <= b.jobs ? a : b), null);
+    if (!presser || (presser.jobs && pressers.length < HANDS)) pressers.push(presser = Object.assign(new Worker(URL.createObjectURL(new Blob([`${TIDY}const asText=${asText};${readCover};${pressCover};
+      onmessage=async({data:{cover,design,color,seed,size},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size);to.postMessage(await asText(await c.convertToBlob({type:"image/webp",quality:.94})))}catch(e){to.postMessage(null)}finally{cover.close();tidy()}}`], { type: "text/javascript" }))), { jobs: 0 }));
+    return new Promise((res, rej) => { const { port1, port2 } = new MessageChannel(); clearTimeout(pressed); pressing++; presser.jobs++;
+      port1.onmessage = ({ data }) => { port1.close(); presser.jobs--; if (!--pressing) pressed = setTimeout(() => { for (const p of pressers.splice(0)) p.terminate(); }, REST); data ? res(data) : rej(new Error("design")); }; presser.onerror = rej;
       presser.postMessage({ cover, design, color: +color || 0, seed, size }, [port2]); });
   }
   // The designs for an album, the one that suits it best first. The same album always gets the same ones.
@@ -1010,7 +1011,7 @@
     const dull = Math.max(...base) - Math.min(...base) < 60, colored = seed & 4 ? ["marbled", "splatter"] : ["splatter", "marbled"], order = dull ? ["picture disc", ...colored] : [...colored, "picture disc"];
     const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });
     const before = designed?.cover; if (before) setTimeout(() => giveBack(before), 30e3);
-    designed = { id: song.id, cover, designs: [...order, ...STYLES.filter(s => !order.includes(s))].map(s => make(s + ":0")), make, colors: [base, ...inks], small: made => press(cover, made, seed, 240) }; return designed.designs;
+    designed = { id: song.id, cover, designs: [...order, ...STYLES.filter(s => !order.includes(s))].map(s => make(s + ":0")), make, colors: [base, ...inks], small: made => press(cover, made, seed, 480) }; return designed.designs;
   }
   // ---------- "Check my albums": looks up many albums in one go, and shows what became of every photo ----------
   const CHECK = 30, THUMB = 96;
@@ -2785,7 +2786,13 @@ function createPhoneUI(engine) {
         pen.drawImage(shadow, -half - pad, -half - pad);
         if (k.disc) {
           pen.globalAlpha = seen * there;
-          pen.rotate(angle); pen.drawImage(k.disc, -half, -half, size, size); pen.rotate(-angle);
+          pen.rotate(angle);
+          // A small one is cut out here again: enlarged, its own edge would be jagged
+          const more = k.rough ? 1 : 0;
+          if (more) { pen.save(); pen.imageSmoothingQuality = "high"; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.clip(); }
+          pen.drawImage(k.disc, -half - 3 * more, -half - 3 * more, size + 6 * more, size + 6 * more);
+          if (more) pen.restore();
+          pen.rotate(-angle);
           pen.drawImage(sheen, -half, -half);
         }
         if (dark > 0) round(dark * there);
@@ -3678,29 +3685,32 @@ function createPhoneUI(engine) {
     loadNear();
     draw();
   }
-  let loading = false, wanted = null; // tapped before its picture was there
-  const SMALL = 240; // px, as designed.small makes them
+  let loading = 0, wanted = null; // tapped before its picture was there
+  const HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); // how many are made up at once, as in web/build.py
+  const SMALL = 480; // px, as designed.small makes them
   const FAR = 6; // the pictures of those further away are given back
-  /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
-  async function loadNear() {
-    // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
-    for (const n of [0, 1, 2, 3]) { const k = frontOf(0, n); if (k && !k.made && !k.disc && !k.failed && !k.opening) k.opening = true, press(k); }
-    if (loading) return;
-    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)).filter((k) => !k?.opening); // it can be between the two under a finger
+  /* The ones on the screen get their pictures first, then those at the front of the other crate and the next ones */
+  function loadNear() {
+    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
     for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
       k.disc.width = 0;
       const small = k.small?.of === k.made ? k.small.disc : null;
       Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
     }
+    const start = (k, quick, then) => { k.busy = true; press(k, quick).then(() => { k.busy = false; then?.(); loadNear(); }); };
+    // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
+    for (const k of near(0, [0, 1, 2, 3])) if (k && !k.made && !k.disc && !k.failed && !k.busy) start(k);
     // A made-up one takes a phone about half a second. As small pictures all of them are there at once, and then come the sharp ones.
-    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to),
-      quick = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed).sort((a, b) => distance(a) - distance(b))[0];
-    const k = quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
-    if (!k) return;
-    loading = true;
-    await press(k, k === quick);
-    loading = false;
-    loadNear();
+    // Only the one in front gets sharp before that, as it is the one that is looked at.
+    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to);
+    while (loading < HANDS) {
+      const small = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
+      const sharp = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].filter((k) => k && (!k.disc || k.old) && !k.failed && !k.busy);
+      const first = sharp.find((k) => k.made && k.rough && distance(k) < 0.5 && k.crate === c), k = first || small[0] || sharp[0];
+      if (!k) return;
+      loading++;
+      start(k, !first && k === small[0], () => { loading--; });
+    }
   }
   async function press(k, quick) {
     try {
@@ -3712,7 +3722,6 @@ function createPhoneUI(engine) {
         if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
     } catch { k.failed = true; draw(); }
-    k.opening = false;
   }
   /* The crates are filled a moment after the vinyl is there, so they are ready when they are opened. On mobile data only then. */
   let filling = 0;

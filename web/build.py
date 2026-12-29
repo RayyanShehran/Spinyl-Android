@@ -118,7 +118,13 @@ js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n   
 js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
 js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
 # The small ones are seen as large as the others until those are there
-js = swap(js, 'press(cover, made, seed, 144)', 'press(cover, made, seed, 240)')
+js = swap(js, 'press(cover, made, seed, 144)', 'press(cover, made, seed, 480)')
+# A phone has more cores than one worker uses, so several vinyls are made up at once
+js = swap(js, 'let presser = null, pressing = 0, pressed = 0;', 'const pressers = [], HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); let pressing = 0, pressed = 0;')
+js = swap(js, 'presser ||= new Worker(', 'let presser = pressers.reduce((a, b) => (a && a.jobs <= b.jobs ? a : b), null);\n    if (!presser || (presser.jobs && pressers.length < HANDS)) pressers.push(presser = Object.assign(new Worker(')
+js = swap(js, '''finally{cover.close();tidy()}}`], { type: "text/javascript" })));''', '''finally{cover.close();tidy()}}`], { type: "text/javascript" }))), { jobs: 0 }));''')
+js = swap(js, 'clearTimeout(pressed); pressing++;', 'clearTimeout(pressed); pressing++; presser.jobs++;')
+js = swap(js, 'port1.close(); if (!--pressing) pressed = setTimeout(() => { presser.terminate(); presser = null; }, REST);', 'port1.close(); presser.jobs--; if (!--pressing) pressed = setTimeout(() => { for (const p of pressers.splice(0)) p.terminate(); }, REST);')
 # The search stops at the black records once it has some in color. Whoever opens the crates can choose those too, so they are looked for then:
 # the same search, but it hands over the black pressings instead of checking the ones in color.
 js = swap(js, 'async function searchDiscogs(song, alive, art, onFirst) {', 'async function searchDiscogs(song, alive, art, onFirst, onlyBlack) {')

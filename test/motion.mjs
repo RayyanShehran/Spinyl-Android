@@ -8,7 +8,7 @@ const watch = (ms, sliding) => new Promise((done) => {
   const parts = Object.entries({ vinyl: ".rec", cover: ".cover", clock: ".face", song: ".lock .song", name: ".name", bar: ".line .bar i" })
     .flatMap(([kind, s]) => [...document.querySelectorAll(s)].map((el, i) => ({ kind, name: `${kind} ${i + 1}`, el })));
   const wrong = [], start = performance.now();
-  let before = start, drawn = start, frames = 0, was;
+  let before = start, drawn = start, frames = 0, was, crates = false;
   // Once everything of this frame has been drawn
   const look = (frame) => setTimeout(() => {
     // Either clock can fall behind when a frame was slow
@@ -28,10 +28,12 @@ const watch = (ms, sliding) => new Promise((done) => {
       const taken = (there, here) => here.some((x, j) => j !== i && parts[j].kind === kind && Math.abs(x.o - there.o) < 0.15 && off(x, there) <= most);
       if (w.o > 0.05 && one.o > 0.05 && off(one, w) > most && !((!w.inside || taken(w, is)) && (!one.inside || taken(one, was)))) wrong.push(`${name} jumps ${Math.round(off(one, w))} px in ${Math.round(time)} ms at ${Math.round(now - start)}`);
       if (Math.abs(one.o - w.o) <= 0.1 + time * 0.012 || !(one.o > w.o ? one : w).inside) return;
+      // A chosen vinyl was on the crates' canvas until now, which has no parts to compare
+      if (crates && kind === "vinyl" && w.o === 0) return;
       const [there, here] = one.o < w.o ? [w, is] : [one, was];
       if (!taken(there, here)) wrong.push(`${name} cuts from ${w.o.toFixed(2)} to ${one.o.toFixed(2)} at ${Math.round(now - start)}`);
     });
-    was = is;
+    was = is; crates = sliding && on(".deck") > 0;
     if (now - start < ms) requestAnimationFrame(look); else done({ wrong, frames });
   });
   requestAnimationFrame(look);
