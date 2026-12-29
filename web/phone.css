@@ -8,6 +8,7 @@
 @font-face { font-family: Phone; src: url(/font/text); font-weight: 100 900; }
 /* The colors of the album, see phColors. They go over to the next album's like the background does. */
 @property --light { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --auto { syntax: "<color>"; inherits: true; initial-value: #fff; }
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #1c1c1e; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: transparent; }
@@ -17,7 +18,8 @@ button:focus-visible, .line:focus-visible { outline: 2px solid #fff; outline-off
 button:focus:not(:focus-visible), .line:focus:not(:focus-visible) { outline: none; }
 svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 svg .f { fill: currentColor; stroke: none; }
-#ph { position: fixed; inset: 0; overflow: hidden; touch-action: none; transition: --light .9s, --ink .9s; }
+#ph { position: fixed; inset: 0; overflow: hidden; touch-action: none; transition: --light .9s, --auto .9s, --ink .9s; }
+#ph.tinted { transition-duration: .3s; }
 #ph[data-mode=app] { background: #0c0c0c; }
 [data-mode=app]:not(.opening) .lock, [data-mode=lock] :is(.app, .lyr) { display: none; }
 .opening .lock { pointer-events: none; }
@@ -55,7 +57,7 @@ svg .f { fill: currentColor; stroke: none; }
 .main .open { left: 14px; top: 38px; padding: 10px 6px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; opacity: .9; }
 .gear { right: 10px; top: 36px; padding: 10px; opacity: .9; }
 .vinyl { left: 0; top: 82px; width: 360px; height: 400px; }
-.main > :is(.big, .about, .line, .controls), .app > .credit, .page { color: var(--light); }
+.main > :is(.open, .gear, .big, .about, .line, .controls), .app > .credit, .page { color: var(--light); }
 .big { left: 20px; bottom: 210px; width: 320px; height: 0; }
 .big > span { position: absolute; left: 0; bottom: 0; width: 100%; white-space: nowrap; letter-spacing: -.03em; font-variant-ligatures: none; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
 .big > .gone { inset: auto auto 0 0; }
@@ -69,12 +71,10 @@ svg .f { fill: currentColor; stroke: none; }
 .title > span, .album > span { display: block; overflow: hidden; text-overflow: ellipsis; min-height: 1em; }
 .gone { position: absolute !important; inset: 0; }
 .title { font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.2px; }
-.album { font-size: 14px; line-height: 18px; margin-top: 4px; color: rgb(255 255 255 / .75); }
+.album { font-size: 14px; line-height: 18px; margin-top: 4px; color: color-mix(in srgb, currentColor 75%, transparent); }
 .line { left: 20px; top: 602px; width: 320px; padding: 16px 0 20px; touch-action: none; }
-.bar { height: 3px; border-radius: 9px; background: rgb(255 255 255 / .25); }
-.bar i { display: block; height: 100%; border-radius: 9px; background: #fff; position: relative; }
-.line .bar { background: color-mix(in srgb, var(--light) 25%, transparent); }
-.line .bar i { background: var(--light); }
+.bar { height: 3px; border-radius: 9px; background: color-mix(in srgb, var(--light) 25%, transparent); }
+.bar i { display: block; height: 100%; border-radius: 9px; background: var(--light); position: relative; }
 .line .bar i::after { content: ""; position: absolute; right: -5px; top: -3.5px; width: 10px; height: 10px; border-radius: 50%; background: var(--light); }
 .controls { left: 20px; top: 644px; width: 320px; height: 80px; }
 .soft { position: absolute; left: 20px; top: 644px; width: 320px; height: 80px; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); }
@@ -91,7 +91,7 @@ svg .f { fill: currentColor; stroke: none; }
 .empty b { bottom: 210px; font-size: 42px; line-height: 41px; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 2px 14px rgb(0 0 0 / .3); }
 .empty span { top: 582px; font-size: 14px; line-height: 18px; font-weight: 500; opacity: .85; }
 .empty .open { top: 644px; height: 80px; display: flex; gap: 6px; align-items: center; justify-content: center; border-radius: 40px; background: linear-gradient(color-mix(in srgb, var(--light) 17%, transparent), color-mix(in srgb, var(--light) 9%, transparent)); font-size: 17px; font-weight: 700; }
-.credit { display: none; font-size: 11px; font-weight: 500; color: #fff; opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.credit { display: none; font-size: 11px; font-weight: 500; color: var(--light); opacity: .75; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .discogs .credit { display: block; }
 .app > .credit { display: block; }
 .credit.around { position: absolute; left: 0; top: 0; width: 360px; height: 780px; pointer-events: none; }
@@ -143,11 +143,20 @@ svg .f { fill: currentColor; stroke: none; }
 .options .set:nth-of-type(2) { top: 184px; }
 .options .set:nth-of-type(3) { top: 268px; }
 .options .set:nth-of-type(4) { top: 352px; }
+.options .set:nth-of-type(5) { top: 436px; }
+/* The same dots as for the color of a vinyl. The first one follows the album. */
+.set > .tints { gap: 0; margin: 3px 0 0 -6px; }
+.tints button { width: 40px; height: 44px; padding: 0; opacity: 1; }
+.tints button::before { content: ""; display: block; width: 26px; height: 26px; margin: 0 7px; border-radius: 50%; background: var(--tone, var(--auto)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--light) 40%, transparent); }
+.tints button[aria-pressed=true]::before { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4.5px var(--light); }
+.tints [value=auto] { position: relative; font-size: 15px; line-height: 44px; letter-spacing: 0; color: var(--ink); }
+.tints [value=auto]::before { position: absolute; top: 9px; z-index: -1; }
+.tints { isolation: isolate; }
 .set .change { display: flex; align-items: center; gap: 8px; height: 45px; opacity: 1; }
 .change svg:first-child { fill: currentColor; stroke: none; overflow: visible; }
 .change svg + svg { opacity: .6; }
 /* The first lock screen, with a frame around its clock */
-.clock .frame { left: 0; top: 0; display: block; border: 2px dashed rgb(255 255 255 / .6); border-radius: 22px; color: #fff; }
+.clock .frame { left: 0; top: 0; display: block; border: 2px dashed color-mix(in srgb, var(--light) 60%, transparent); border-radius: 22px; color: var(--light); }
 .clock .frame > * { position: absolute; left: -2px; top: -2px; transform-origin: 0 0; }
 .page .frame:active { opacity: 1; }
 .clock :is(.pull, .turn) { left: 0; top: 0; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; touch-action: none; }
@@ -158,12 +167,11 @@ svg .f { fill: currentColor; stroke: none; }
 .strip { left: 0; right: 0; top: 602px; height: 84px; padding: 0 20px; display: flex; gap: 6px; align-items: center; overflow: auto hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 .sample { flex: none; width: 64px; height: 84px; display: flex; align-items: center; justify-content: center; opacity: .42; transition: opacity .3s; }
 .sample[aria-pressed=true] { opacity: 1; }
-.sample svg { width: 47px; height: 60px; fill: #fff; overflow: visible; }
+.sample svg { width: 47px; height: 60px; fill: var(--light); overflow: visible; }
 .clock :is(.shot, .use) { top: 694px; height: 48px; display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 700; }
 .clock .shot { left: 20px; }
 .clock .shot:disabled { opacity: .4; }
 .clock .use { right: 20px; }
-.clock .credit { color: #fff; }
 .options .credit { left: 20px; top: 520px; padding: 8px 0; opacity: .8; }
 .options .token { right: 20px; top: 516px; padding: 10px 0; font-size: 13px; line-height: 16px; font-weight: 600; }
 .key { padding: 88px 20px 0; }
@@ -221,12 +229,14 @@ svg .f { fill: currentColor; stroke: none; }
 /* The phone's own font: Samsung's from the phone, Google's where Android has it under that name, or the one Android uses */
 .lock, .day { font-family: Phone, google-sans-text, google-sans, system-ui, Inter, sans-serif; }
 .lock > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.face { fill: #fff; overflow: visible; }
+.lock { color: var(--light); }
+.face { fill: var(--light); overflow: visible; }
 .day { font-weight: 600; font-size: 18.5px; line-height: 24px; text-align: center; white-space: nowrap; }
 .lock .song { text-align: center; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }
 .side .song { text-align: left; }
+.side .centered, .side .beside[data-type="1"] { text-align: center; }
 .lock .artist { margin: 4px 24px 0; }
 .side .song .artist { margin: 4px 0 0; }
 .name .artist { margin-top: 2px; }
@@ -242,7 +252,7 @@ svg .f { fill: currentColor; stroke: none; }
 .side .around, .lock:not(.side) .beside { display: none; }
 .lock .beside { padding: 12px 0; line-height: 16px; transition: opacity .3s; }
 .side .beside { left: 546px; top: 318px; }
-.side .beside[data-type="1"] { left: 560px; }
+.side .beside[data-type="1"] { left: 554px; width: 200px; }
 .side .beside[data-type="2"] { left: 410px; width: 330px; text-align: center; }
 
 .toast { position: absolute; left: 50%; top: 30px; width: max-content; max-width: 332px; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }

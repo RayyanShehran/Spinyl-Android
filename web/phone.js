@@ -61,10 +61,11 @@ function phLock(up, i, z, one) {
   L.away = [-side - 60, middle(side), side];
   if (i === 0) {
     const wide = Math.max(110, width * z), x = 66 + wide, s = Math.min(312, 520 - x);
-    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200] });
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200, 0] });
   } else if (i === 1) {
-    const x = 560, s = (x - 95.2) / 1.66, y = middle(tall + 78);
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, Math.max(110, width * z), z], song: [x, y + tall + 12, 19, 176] });
+    // A column of its own: the clock, the name and the line are centered on each other
+    const x = 554, s = (560 - 95.2) / 1.66, y = middle(tall + 78);
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, 200, z], song: [x, y + tall + 12, 19, 176, 1] });
   } else {
     const y = middle(tall + 48);
     Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
@@ -93,7 +94,9 @@ const PH_LCH = {
     }
   },
 };
-function phColors(art, ground) {
+/* The colors to choose from for the clock and the text. They stay the same with every album, only "auto" doesn't. */
+const PH_TINTS = { white: [255, 255, 255], yellow: [255, 224, 102], orange: [255, 190, 122], pink: [255, 183, 206], purple: [212, 190, 255], blue: [158, 210, 255], green: [158, 232, 180] };
+function phColors(art, ground, chosen) {
   const side = Math.sqrt(ground.length / 4);
   let [a, z, n, lights] = [0, 0, 0, []];
   for (let i = 0; i < ground.length; i += 4) {
@@ -125,9 +128,11 @@ function phColors(art, ground) {
   const behind = lights.sort((p, q) => p - q)[Math.floor(lights.length * 0.95)], enough = (rgb, by = 1) => (PH_LCH.of(...rgb)[3] + 0.05) / (behind * by + 0.05) >= 4.5;
   let L = 0.9, light = PH_LCH.rgb(L, Math.min(0.11, 1.2 * strong), hue);
   while (!enough(light) && L < 0.985) light = PH_LCH.rgb((L += 0.01), Math.min(0.11, 1.2 * strong), hue);
+  const auto = light;
+  if (chosen) light = chosen;
   let shade = 0; // of black over the background, in the way a screen mixes them
   while (!enough(light, (1 - shade) ** 2.2) && shade < 0.7) shade += 0.02;
-  return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
+  return { auto, light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
 }
 
 /* A song's name in the app: one line of up to 56, or two of up to 46 or three of up to 32 where one or two would be smaller than 40.
@@ -290,6 +295,7 @@ function createPhoneUI(engine) {
         <div class=set>Clock on the lock screen<div><button class=change aria-label="Change the clock"><svg></svg>${phIcon("on", 22)}</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
+        <div class=set>Clock and text<div class=tints data-key=tint><button value=auto aria-label="Matches the album">A</button>${Object.entries(PH_TINTS).map(([name, rgb]) => `<button value=${name} aria-label="${name[0].toUpperCase() + name.slice(1)}" style="--tone:rgb(${rgb.join()})"></button>`).join("")}</div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
@@ -314,7 +320,7 @@ function createPhoneUI(engine) {
     </div>
     <div class="stage lock">
       <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day></div>
-      ${[0, 1].map(() => "<div class=song><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>").join("")}
+      ${["", " centered"].map((c) => `<div class="song${c}"><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>`).join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
       <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
       ${phAround("lock")}<a class="credit beside">Data provided by Discogs</a>
@@ -585,7 +591,7 @@ function createPhoneUI(engine) {
     drawn = { box, pivot: q.pivot, angle: q.angle, scale, turn: q.turn };
     show(arm, song ? value("armed") * (1 - (q.off || 0)) : 0);
     const opening = value("opening");
-    show(world.children[2], mode === "app" ? value("darker") * opening : 0);
+    show(world.children[2], value("darker"));
     if (root.classList.contains("opening")) {
       const k = running("opening") ? (now - moves.opening.start) / moves.opening.time : 1;
       lock.style.opacity = k < 1 ? 1 - PH_EASE(k / 0.4) : "";
@@ -692,7 +698,13 @@ function createPhoneUI(engine) {
         pen.drawImage(shadow, -half - pad, -half - pad);
         if (k.disc) {
           pen.globalAlpha = seen * there;
-          pen.rotate(angle); pen.drawImage(k.disc, -half, -half, size, size); pen.rotate(-angle);
+          pen.rotate(angle);
+          // A small one is cut out here again: enlarged, its own edge would be jagged
+          const more = k.rough ? 1 : 0;
+          if (more) { pen.save(); pen.imageSmoothingQuality = "high"; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.clip(); }
+          pen.drawImage(k.disc, -half - 3 * more, -half - 3 * more, size + 6 * more, size + 6 * more);
+          if (more) pen.restore();
+          pen.rotate(-angle);
           pen.drawImage(sheen, -half, -half);
         }
         if (dark > 0) round(dark * there);
@@ -803,12 +815,28 @@ function createPhoneUI(engine) {
   }
   function putSong(el, at, op) {
     if (op <= 0.004) return show(el, 0);
-    const [x, y, size, bar] = up ? [0, at[0], 20, at[1]] : at;
+    const [x, y, size, bar, middle] = up ? [0, at[0], 20, at[1], 1] : at; // middle: 0 at the left, 1 centered
     put(el, x, y, up ? 360 : 200, op);
     el.style.setProperty("--size", `${size}px`);
     const line = $(".bar", el);
     line.style.width = `${bar}px`;
-    line.style.left = up ? `${(360 - bar) / 2}px` : 0;
+    line.style.left = `${(((up ? 360 : 200) - bar) / 2) * middle}px`;
+    // On its way from one to the other: the text is centered in one of them only
+    const by = up ? 0 : middle - +(el === songs[1]);
+    for (const text of [$(".title", el), $(".artist", el)]) {
+      const shift = by && ((200 - textWidth(text, size)) / 2) * by;
+      text.style.transform = shift ? `translateX(${shift.toFixed(2)}px)` : "";
+    }
+  }
+  const widths = new WeakMap();
+  function textWidth(el, size) {
+    const text = el.dataset.text, seen = widths.get(el), own = el.matches(".title") ? size : 1;
+    if (seen?.text === text) return Math.min(200, seen.wide * own);
+    const range = document.createRange(), scale = lock.getBoundingClientRect().width / lock.offsetWidth;
+    range.selectNodeContents(el.lastElementChild);
+    const wide = Math.max(0, ...[...range.getClientRects()].map((r) => r.width)) / scale / own;
+    widths.set(el, { text, wide });
+    return Math.min(200, wide * own);
   }
   // How clearly the clock is seen while it goes and comes back
   const faceSeen = (k, e) => (type.faceKept ? phMix(type.faceKept, 1, e) : k < 0.5 ? (type.face ?? 1) * (1 - PH_EASE(k / 0.3)) : PH_EASE((k - 0.68) / 0.32));
@@ -989,7 +1017,7 @@ function createPhoneUI(engine) {
     go("held", 0, 250);
     go("nudge", 0, 0);
     if (!dropped) a.played && play(null);
-    else if (skip === "next") ask(), (stays = 1), player.next(), a.played || play(null);
+    else if (skip === "next") ask(), (stays = 1), player.next(), a.played ? phone.insist(true) : play(null); // it was paused as the arm was lifted
     // A few seconds into a song Spotify's own button only starts it again, so this goes to the start first
     else if (skip === "back") ask(), (stays = 0), player.seek(0), setTimeout(() => { player.back(); play(null); }, 350);
     else if (on) (stays = null), play(to * player.getDuration());
@@ -1261,9 +1289,13 @@ function createPhoneUI(engine) {
     const art = read(cover, 64), small = read(made.canvas, 32);
     return { usesRecord: made.usesRecord, art, small, picture: made.canvas.transferToImageBitmap?.() || made.canvas };
   }
-  function paintApp({ art, small }) {
-    const { light, ink, shade } = phColors(art, small);
-    for (const [name, rgb] of Object.entries({ light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
+  let painted = null; // what the text's color was made from
+  function paintApp(made = painted) {
+    painted = made;
+    const chosen = PH_TINTS[look("tint", "auto")];
+    if (!made) return void (chosen ? root.style.setProperty("--light", `rgb(${chosen.join()})`) : root.style.removeProperty("--light"));
+    const { auto, light, ink, shade } = phColors(made.art, made.small, chosen);
+    for (const [name, rgb] of Object.entries({ auto, light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
     go("darker", shade, 900);
   }
   let borrows = false; // the background still waits for the record's colors
@@ -1585,29 +1617,32 @@ function createPhoneUI(engine) {
     loadNear();
     draw();
   }
-  let loading = false, wanted = null; // tapped before its picture was there
-  const SMALL = 240; // px, as designed.small makes them
+  let loading = 0, wanted = null; // tapped before its picture was there
+  const HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); // how many are made up at once, as in web/build.py
+  const SMALL = 480; // px, as designed.small makes them
   const FAR = 6; // the pictures of those further away are given back
-  /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
-  async function loadNear() {
-    // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
-    for (const n of [0, 1, 2, 3]) { const k = frontOf(0, n); if (k && !k.made && !k.disc && !k.failed && !k.opening) k.opening = true, press(k); }
-    if (loading) return;
-    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)).filter((k) => !k?.opening); // it can be between the two under a finger
+  /* The ones on the screen get their pictures first, then those at the front of the other crate and the next ones */
+  function loadNear() {
+    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
     for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
       k.disc.width = 0;
       const small = k.small?.of === k.made ? k.small.disc : null;
       Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
     }
+    const start = (k, quick, then) => { k.busy = true; press(k, quick).then(() => { k.busy = false; then?.(); loadNear(); }); };
+    // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
+    for (const k of near(0, [0, 1, 2, 3])) if (k && !k.made && !k.disc && !k.failed && !k.busy) start(k);
     // A made-up one takes a phone about half a second. As small pictures all of them are there at once, and then come the sharp ones.
-    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to),
-      quick = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed).sort((a, b) => distance(a) - distance(b))[0];
-    const k = quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
-    if (!k) return;
-    loading = true;
-    await press(k, k === quick);
-    loading = false;
-    loadNear();
+    // Only the one in front gets sharp before that, as it is the one that is looked at.
+    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to);
+    while (loading < HANDS) {
+      const small = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
+      const sharp = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].filter((k) => k && (!k.disc || k.old) && !k.failed && !k.busy);
+      const first = sharp.find((k) => k.made && k.rough && distance(k) < 0.5 && k.crate === c), k = first || small[0] || sharp[0];
+      if (!k) return;
+      loading++;
+      start(k, !first && k === small[0], () => { loading--; });
+    }
   }
   async function press(k, quick) {
     try {
@@ -1619,7 +1654,6 @@ function createPhoneUI(engine) {
         if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
     } catch { k.failed = true; draw(); }
-    k.opening = false;
   }
   /* The crates are filled a moment after the vinyl is there, so they are ready when they are opened. On mobile data only then. */
   let filling = 0;
@@ -1730,7 +1764,7 @@ function createPhoneUI(engine) {
   /* The settings */
   function drawOptions() {
     for (const group of all(".set > [data-key]")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { arm: "silver", search: "wifi" }[key]);
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { arm: "silver", search: "wifi", tint: "auto" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
@@ -1741,6 +1775,7 @@ function createPhoneUI(engine) {
     if (key === "lock") return phone.send("lock", value === "1");
     settings.set("phone-" + key, value);
     if (key === "search") engine.networkChanged();
+    if (key === "tint") root.classList.add("tinted"), paintApp();
     drawOptions();
     draw();
   });
@@ -2016,6 +2051,7 @@ function createPhoneUI(engine) {
   player.addEventListener("onprogress", draw);
   drawPlaying();
   drawOptions();
+  paintApp();
   root.dataset.mode = mode;
   drawSetup();
   resized();

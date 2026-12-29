@@ -10,7 +10,9 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.WindowInsets
+import android.view.animation.AccelerateInterpolator
 import org.json.JSONObject
 
 /**
@@ -27,7 +29,7 @@ class LockActivity : HostActivity() {
 
     private val unlocked = object : BroadcastReceiver() {
         // With a finger or a face it can be unlocked at any time. Then whatever was open before is there again.
-        override fun onReceive(context: Context, intent: Intent) = done()
+        override fun onReceive(context: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_ON) woken() else done() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +39,8 @@ class LockActivity : HostActivity() {
         swiped = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) for (way in intArrayOf(OVERRIDE_TRANSITION_OPEN, OVERRIDE_TRANSITION_CLOSE)) overrideActivityTransition(way, 0, 0)
         if (mode == "app") settle() else window.insetsController?.hide(WindowInsets.Type.navigationBars())
-        registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
+        registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }, RECEIVER_NOT_EXPORTED)
+        if (mode == "lock") screenOff()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -56,9 +59,14 @@ class LockActivity : HostActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             inRecents(false)
         }
+        screenOff()
         Page.attach(this, true)
     }
     private var inFront = false
+    override fun onStart() {
+        super.onStart()
+        if (mode == "lock" && awake) woken() // Android tells of the screen later than this
+    }
     // Not in onStart: Android calls that before onNewIntent when this was behind another app
     override fun onResume() {
         super.onResume()
@@ -66,15 +74,65 @@ class LockActivity : HostActivity() {
     }
     override fun onStop() {
         // Left for another app, and not only because the screen went off
-        if (getSystemService(PowerManager::class.java).isInteractive) inFront = false
-        if (mode == "app") settle()
+        if (awake) inFront = false
+        if (mode == "app") settle() else if (!awake) darken()
         super.onStop()
     }
     override fun onDestroy() {
         frame.removeCallbacks(settling)
+        frame.removeCallbacks(watching)
         unregisterReceiver(unlocked)
         if (open === this) open = null
         super.onDestroy()
+    }
+
+    /**
+     * A finger or a face goes straight through to what was open before, as on the phone's own lock screen. Not every phone says so
+     * with ACTION_USER_PRESENT while an app is over its lock screen: some only count as unlocked. So it is looked at as well, all the
+     * time while the screen is on, and a few times after it went off, as phones may lock a little later.
+     */
+    private var locked = false // it was, since the screen went off. A phone that stays unlocked near a watch keeps this lock screen.
+    private val watching = Runnable { watch() }
+    private val awake get() = getSystemService(PowerManager::class.java).isInteractive
+    private var wokenAt = 0L
+    private fun screenOff() {
+        locked = false
+        wokenAt = 0
+        if (!awake) darken()
+        frame.removeCallbacks(watching)
+        for (wait in longArrayOf(300, 1500, 6000, 31000)) frame.postDelayed(watching, wait)
+    }
+    /**
+     * The screen turns on from black, and this one comes out of the dark in a moment. With a finger the phone is unlocked by then, and this one
+     * is gone before it was seen, so it is as without Spinyl.
+     */
+    private fun darken() {
+        wokenAt = 0
+        frame.animate().cancel()
+        frame.alpha = 0f
+    }
+    private fun woken() {
+        if (mode != "lock" || isFinishing) return
+        if (wokenAt == 0L) {
+            wokenAt = SystemClock.uptimeMillis()
+            // Unlocked already, so the phone goes on by itself, in its own way
+            if (locked && !getSystemService(KeyguardManager::class.java).isDeviceLocked) return done()
+            frame.animate().alpha(1f).setDuration(260).setInterpolator(AccelerateInterpolator(1.5f)).start()
+        }
+        watch()
+    }
+    private fun watch() {
+        if (mode != "lock" || isFinishing) return
+        val guard = getSystemService(KeyguardManager::class.java)
+        if (guard.isDeviceLocked) locked = true
+        if (!awake) return
+        frame.removeCallbacks(watching)
+        if (guard.isDeviceSecure && !guard.isKeyguardLocked) return done()
+        if (locked && !guard.isDeviceLocked && after == null) {
+            locked = false
+            unlock(again = { locked = true }) { } // the phone's own lock screen is still there, and goes without asking again
+        }
+        frame.postDelayed(watching, if (SystemClock.uptimeMillis() - wokenAt < 2000) 30 else 150)
     }
 
     private fun done() {
@@ -82,22 +140,28 @@ class LockActivity : HostActivity() {
         after = null
         if (mode == "app") return
         then?.invoke()
-        if (mode == "lock") close()
+        if (mode != "lock") return
+        val fades = !under && frame.alpha == 1f // seen by now, so it doesn't go at once
+        if (fades && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, android.R.anim.fade_out)
+        close()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) @Suppress("DEPRECATION") overridePendingTransition(0, if (fades) android.R.anim.fade_out else 0)
     }
-    private fun unlock(then: () -> Unit) {
+    private fun unlock(again: () -> Unit = {}, then: () -> Unit) {
         after = then
         val guard = getSystemService(KeyguardManager::class.java)
         if (!guard.isKeyguardLocked) return done()
         guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() { if (after != null) done() }
             override fun onDismissCancelled() { after = null }
-            override fun onDismissError() { after = null }
+            override fun onDismissError() { after = null; again() }
         })
     }
 
     /** From the icon: asks for the finger or the PIN, and then this is the app */
     fun openApp() { if (mode == "lock") unlock { become() } }
     private fun become() {
+        frame.animate().cancel()
+        frame.alpha = 1f
         mode = "app"
         under = false
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

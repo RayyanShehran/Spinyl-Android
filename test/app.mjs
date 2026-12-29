@@ -1,5 +1,5 @@
 // What the app does, in a browser: node test/app.mjs
-import { open, file } from "./page.mjs";
+import { open, file, SONGS } from "./page.mjs";
 let bad = 0;
 const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
 const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
@@ -157,13 +157,25 @@ async function controls() {
   await o.page.click(".mine"); await o.wait(2500);
   ok("and can be removed", (await o.ui(() => __realVinyl.ui.engine.getState().source)) !== "own");
   await o.page.click(".gear"); await o.wait(1200);
-  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Silver,Wi-Fi", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
+  ok("the settings show what is on", (await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join())) === "Off,Silver,Wi-Fi,A", await o.page.$$eval(".set [aria-pressed=true]", (l) => l.map((b) => b.textContent).join()));
   await shot(o, "settings");
   const wide = await o.page.$$eval(".set button", (l) => Math.max(...l.map((b) => b.getBoundingClientRect().right)));
   ok("all words are on the screen", wide <= 356, wide);
   await o.page.click(".set button[value=graphite]"); await o.page.click("[data-key=lock] button[value='1']"); await o.wait(500);
   ok("a tap on a word changes it", await o.ui(() => localStorage.getItem("real-vinyl:phone-arm") === "graphite") && (await last(o, "lock"))?.value === true);
   await shot(o, "settings-2");
+  const colors = () => o.ui(() => [".main .big", ".main .open", ".gear", ".lock .title", ".lock .face", ".lock .bar i", ".lyr"].map((q) => { const s = getComputedStyle(document.querySelector(q)); return q.endsWith("face") ? s.fill : q.endsWith("i") ? s.backgroundColor : s.color; }));
+  const one = (list, rgb) => new Set(list).size === 1 && (!rgb || list[0].replace(/ /g, "") === `rgb(${rgb})`);
+  const album = await colors(), blue = "158,210,255";
+  await o.page.click("[data-key=tint] [value=blue]"); await o.wait(600);
+  ok("the clock and all text take the chosen color", one(album) && one(await colors(), blue), String([album, await colors()]));
+  await shot(o, "settings-3");
+  await o.play("b"); await o.wait(3500);
+  ok("it stays the same with another album", one(await colors(), blue), String(await colors()));
+  await o.page.click("[data-key=tint] [value=auto]"); await o.wait(600);
+  const other = await colors();
+  ok("the first one follows the album", one(other) && other[0] !== album[0] && !one(other, blue), String([album[0], other[0]]));
+  await o.play("a"); await o.wait(3500);
   await o.page.click(".options .token"); await o.wait(900);
   ok("the token has its own page", (await visible(o, ".key input")) && !(await visible(o, ".options")));
   await shot(o, "settings-token");
@@ -220,6 +232,25 @@ async function lock(viewport, name) {
     });
     ok(`${name}: clock ${z} in ${lines}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
+  // Clock, date, name, line and link in one column, where they are under each other
+  while ((await mode(o)).type.to !== 1) await o.tap(), await o.wait(1100);
+  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar", ...(innerWidth > innerHeight ? [".beside"] : [])].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
+  const column = await middles();
+  ok(`${name}: the clock and the name are centered on each other`, Math.max(...column) - Math.min(...column) < 1.5, column.map(Math.round).join());
+  if (name === "sideways") {
+    // On the way from the first type the name doesn't jump
+    while ((await mode(o)).type.to !== 0) await o.tap(), await o.wait(1100);
+    const jump = await o.ui(() => new Promise((done) => {
+      const at = () => { const e = [...document.querySelectorAll(".lock .song")].find((s) => s.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && +s.style.opacity > 0.9); if (!e) return null; const r = document.createRange(); r.selectNodeContents(e.querySelector(".title").lastElementChild); return r.getBoundingClientRect().left; };
+      window.lefts = [at()];
+      const tick = () => { const x = at(); x !== null && lefts.push(x); lefts.length < 400 ? requestAnimationFrame(tick) : 0; };
+      requestAnimationFrame(tick);
+      done();
+    }));
+    await o.tap(); await o.wait(1100);
+    const lefts = await o.ui(() => { const l = lefts; lefts = Array(999); return l; });
+    ok(`${name}: the name glides from one place to the other`, new Set(lefts.map(Math.round)).size > 3 && lefts.every((x, i) => !i || Math.abs(x - lefts[i - 1]) < 12), lefts.map(Math.round).join());
+  }
   const on = (await mode(o)).type.to, icon = await (await o.page.$(".lock .enter")).boundingBox();
   await o.page.mouse.click(icon.x + 3, icon.y + 3); await o.wait(300);
   ok(`${name}: the icon opens Spinyl and leaves the screen as it is`, !!(await last(o, "spinyl")) && (await mode(o)).type.to === on && icon.width >= 48 && icon.height >= 48, JSON.stringify(icon));
@@ -230,7 +261,7 @@ async function lock(viewport, name) {
   await o.page.mouse.up();
   await o.ui(() => Phone.setMode("app", false)); await o.wait(300);
   ok(`${name}: the app is there after it`, await o.ui(() => getComputedStyle(document.querySelector("#ph")).opacity === "1" && !document.querySelector("#ph").style.translate));
-  ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === 0);
+  ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === on);
   await finish(o, name);
 }
 async function slow() {
@@ -440,7 +471,7 @@ async function leaving() {
   await o.wait(1200);
   await shot(o, "settings");
   ok("Wi-Fi is chosen from the start", (await o.page.getAttribute("[data-key=search] [value=wifi]", "aria-pressed")) === "true");
-  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = (e.matches(".change") ? e.querySelector("svg") : r).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); if (e.closest(".tints")) { const b = e.getBoundingClientRect(); return [b.left + 7, b.top + 9, b.right - 7, b.bottom - 9]; } const b = (e.matches(".change") ? e.querySelector("svg") : r).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
   ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 566) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
   await o.page.click("[data-key=search] [value=any]");
   await o.ui(() => Phone.back());
@@ -705,7 +736,53 @@ async function clock() {
     await finish(p, brand);
   }
 }
-const parts = { clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* The music comes from another device, so Spotify on the phone hears of everything late, and a play that follows a pause closely gets lost */
+async function remote() {
+  const o = await open();
+  await o.play("a", { position: 40000 }); await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1); await o.wait(1500);
+  await o.ui((song) => {
+    const there = { playing: true, position: Spicetify.Player.getProgress(), at: Date.now() }, LATE = 500;
+    let known = true; // whether the phone's Spotify thinks that it plays
+    const at = () => there.position + (there.playing ? Date.now() - there.at : 0);
+    const tell = (by = 0) => { const s = { ...song, playing: there.playing, position: at() + by, speed: 1 }; setTimeout(() => { known = s.playing; Phone.setState({ ...s, position: s.position + (s.playing ? LATE : 0) }); }, LATE); };
+    const set = (more) => { Object.assign(there, { position: at(), at: Date.now() }, more); };
+    Android.send = (t) => {
+      const m = JSON.parse(t);
+      sent.push(m);
+      if (m.what === "play" && known) return; // nothing to do, it thinks
+      const f = { play: () => set({ playing: true }), pause: () => set({ playing: false }), seek: () => set({ position: m.value }) }[m.what];
+      if (f) tell(), setTimeout(() => { f(); tell(); }, LATE);
+    };
+    window.there = there, window.tellNow = tell;
+    // What the page shows, over and over
+    window.shown = [];
+    setInterval(() => shown.push({ t: Date.now(), at: Spicetify.Player.getProgress(), playing: Spicetify.Player.isPlaying(), line: document.querySelectorAll(".words button.was").length }), 50);
+  }, { ...SONGS.a });
+  const point = (p) => o.ui((p) => __realVinyl.ui.getNeedle(p), p), from = await point();
+  await o.page.mouse.move(from.x, from.y); await o.page.mouse.down();
+  for (let i = 1; i <= 8; i++) { const n = await point(0.2 + 0.15 * i / 8); await o.page.mouse.move(n.x, n.y); }
+  await o.page.mouse.up();
+  const start = await o.ui(() => Date.now());
+  await o.wait(5500);
+  const after = await o.ui((start) => ({ there: there.playing, all: shown.filter((s) => s.t > start + 100) }), start), least = Math.min(...after.all.map((s) => s.at));
+  ok("after moving the arm the other device plays on", after.there && (await last(o, "seek")).value > 60000, JSON.stringify([after.there, await last(o, "seek")]));
+  ok("and meanwhile it doesn't look paused", after.all.every((s) => s.playing));
+  ok("nor back at the old place", least > (await last(o, "seek")).value - 1600, least);
+  await o.page.click(".controls [data-do=toggle]"); await o.wait(3000);
+  ok("the pause button still pauses it", await o.ui(() => !there.playing && !Spicetify.Player.isPlaying()));
+  await o.page.click(".controls [data-do=toggle]"); await o.wait(5000);
+  ok("and play plays", await o.ui(() => there.playing && Spicetify.Player.isPlaying()));
+  await o.ui(() => { Object.assign(there, { playing: false, position: there.position + Date.now() - there.at, at: Date.now() }); tellNow(); }); await o.wait(1400);
+  ok("a pause on the other device is believed", await o.ui(() => !Spicetify.Player.isPlaying()));
+  await o.ui(() => { Object.assign(there, { playing: true, at: Date.now() }); tellNow(); }); await o.wait(1200);
+  await o.page.click(".controls .words"); await o.wait(2000);
+  const [begin] = await o.ui(() => [Date.now()]);
+  for (const by of [700, -900, 500, -1100, 800, -600, 900, -900, 0]) { await o.ui((by) => tellNow(by), by); await o.wait(900); }
+  const run = await o.ui((begin) => shown.filter((s) => s.t > begin), begin), back = run.filter((s, i) => i && s.at < run[i - 1].at).length, jumps = run.filter((s, i) => i && s.line < run[i - 1].line).length;
+  ok("the lyrics never go back when Spotify's times jump about", !back && !jumps && run.at(-1).line > run[0].line, `${back} ${jumps} ${run[0].line} ${run.at(-1).line}`);
+  await finish(o, "remote");
+}
+const parts = { remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
