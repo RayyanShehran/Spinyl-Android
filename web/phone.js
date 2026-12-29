@@ -30,21 +30,23 @@ function phShare([px, py], angle) {
   return (RV_GEO.grooveOuter - r) / (RV_GEO.grooveOuter - RV_GEO.grooveInner);
 }
 
-/* The clock has hours over minutes, like the one on a Samsung, or both in one line. The date is below. */
-const PH_CLOCK = { width: 118, height: 150, digit: 67.5, widest: 57, day: 33 };
+const PH_DAY = '<span></span><span class=charge role=img hidden><svg viewBox="0 0 22 22" width=21 height=21><circle cx=11 cy=11 r=9.100 stroke-width=2.300 opacity=.28 /><circle class=left cx=11 cy=11 r=9.100 stroke-width=2.300 pathLength=100 transform="rotate(-90 11 11)"/><path class="f hub" fill-rule=evenodd /></svg><span></span></span>';
+/* The clock has hours over minutes, like the one on a Samsung, or both in one line. The date and the battery are below. */
+const PH_CLOCK = { width: 118, height: 150, digit: 67.5, widest: 57, day: 33, line: 23 };
 const phClock = (one) => (one ? { width: 270, height: PH_CLOCK.digit } : PH_CLOCK);
 const phLargest = (one) => (one ? 1.15 : 1.4), PH_SMALLEST = 0.5;
 /* Where everything is on lock screen type i (0 to 2) with a clock of size z, in one line or two. Everything makes room for the clock.
- * clock: [left, top, width, size] */
-function phLock(up, i, z, one) {
+ * clock: [left, top, width, size, lines]. dated: how wide the date and the battery are beside each other. Where that is too wide, they take two lines. */
+function phLock(up, i, z, one, dated = 0) {
   const { width, height } = phClock(one);
   if (!up) z = Math.min(z, one ? [0.7, 0.65, 1.15][i] : 1.2); // or there is no room for it beside the vinyl, or below it
-  const middle = (height) => (360 - height) / 2, tall = height * z + PH_CLOCK.day;
+  const middle = (height) => (360 - height) / 2, column = i === 0 ? Math.max(110, width * z) + 24 : i === 1 ? 220 : 330, lines = !up && dated > column ? 2 : 1;
+  const tall = height * z + PH_CLOCK.day + (lines - 1) * PH_CLOCK.line;
   const L = { pivot: PH_PIVOT };
   if (up) {
     const under = 85 + tall, wide = (593 - under) / 1.66;
     L.away = [-wide - 50, under + 12, wide]; // straight out to the left, so the cover never passes the clock
-    L.clock = [0, 85, 360, z];
+    L.clock = [0, 85, 360, z, 1];
     if (i === 0) {
       const room = 580 - under, s = Math.min(330, room - 40);
       Object.assign(L, { record: [(356 - s) / 2, under + 0.55 * (room - s), s], song: [580, 180] });
@@ -61,14 +63,14 @@ function phLock(up, i, z, one) {
   L.away = [-side - 60, middle(side), side];
   if (i === 0) {
     const wide = Math.max(110, width * z), x = 66 + wide, s = Math.min(312, 520 - x);
-    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200, 0] });
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z, lines], song: [546, 144, 20, 200, 0] });
   } else if (i === 1) {
     // A column of its own: the clock, the name and the line are centered on each other
     const x = 554, s = (560 - 95.2) / 1.66, y = middle(tall + 78);
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, 200, z], song: [x, y + tall + 12, 19, 176, 1] });
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, 200, z, lines], song: [x, y + tall + 12, 19, 176, 1] });
   } else {
     const y = middle(tall + 48);
-    Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
+    Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z, lines], name: [410, y + tall + 6] });
   }
   return L;
 }
@@ -299,7 +301,7 @@ function createPhoneUI(engine) {
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
-        <button class=frame><svg class=face></svg><span class=day></span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
+        <button class=frame><svg class=face></svg><span class=day>${PH_DAY}</span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
         <div class=strip role=group aria-label="Font of the clock"></div>
         <button class=shot>${phIcon("photo", 20)}Match a screenshot</button><button class=use>Done</button>${phAround("clock")}</div>
       <form class="page key" role=dialog aria-label="Discogs token"><h2>Discogs token</h2>
@@ -319,7 +321,7 @@ function createPhoneUI(engine) {
       <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
     </div>
     <div class="stage lock">
-      <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day></div>
+      <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day>${PH_DAY}</div>
       ${["", " centered"].map((c) => `<div class="song${c}"><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>`).join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
       <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
@@ -502,7 +504,7 @@ function createPhoneUI(engine) {
   }
   function poseLock(at, high) {
     const p = at, e = value("type"), z = sizeOf(), one = inOne();
-    const [a, b] = [phLock(up, type.from, z, one), phLock(up, type.to, z, one)], mid = type.at?.up === up ? type.at : null;
+    const [a, b] = [phLock(up, type.from, z, one, dated), phLock(up, type.to, z, one, dated)], mid = type.at?.up === up ? type.at : null;
     if (a.song && mid?.song) a.song = mid.song;
     const was = mid || { record: centered(a.record, up), pivot: a.pivot, cover: centered(a.cover || a.away, up), covered: +!!a.cover, angle: phArm(a.pivot, p) };
     return {
@@ -799,15 +801,17 @@ function createPhoneUI(engine) {
 
   /* ---- the lock screen's text ---- */
   const face = $(".face", lock), dayEl = $(".day", lock), songs = all(".song", lock), nameEl = $(".name", lock);
+  let dated = 0; // see phLock
   const put = (el, x, y, width, op, size = 1) => {
     show(el, op);
     if (op <= 0.004) return;
     el.style.width = `${width}px`;
     el.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${size.toFixed(4)})`;
   };
-  function putClock([x, y, width, size], op) {
+  function putClock([x, y, width, size, lines], op) {
     const box = phClock(inOne());
     put(face, x + (width - box.width * size) / 2, y, box.width, op, size);
+    dayEl.classList.toggle("two", lines > 1.5);
     put(dayEl, x, y + box.height * size + 7, width, op);
   }
   function putSong(el, at, op) {
@@ -1844,6 +1848,7 @@ function createPhoneUI(engine) {
     if (id !== (settings.get("phone-clock-font") || "")) return; // another one was chosen meanwhile
     clockFont = font;
     face.dataset.t = "";
+    dayEl.dataset.day = ""; // measured again
     drawClock();
     for (const b of samples()) b.setAttribute("aria-pressed", String(b.value === worn));
     draw();
@@ -1938,11 +1943,27 @@ function createPhoneUI(engine) {
     el.setAttribute("width", ((high * long) / height).toFixed(2));
     el.setAttribute("height", high);
   }
+  /* The date, and beside it the battery as a little vinyl: its outer ring is the charge */
+  let battery = null;
+  function drawDay() {
+    for (const el of [dayEl, shownDay]) {
+      const [date, charge] = el.children;
+      date.textContent = dayEl.dataset.day;
+      charge.hidden = !battery;
+      if (!battery) continue;
+      $(".left", charge).setAttribute("stroke-dasharray", `${battery.level} 100`);
+      $(".hub", charge).setAttribute("d", battery.charging ? "M12.060 5.900 7.300 12.020h3.315l-.765 4.080 4.845-6.120H11.380z" : "M11 5.600a5.400 5.400 0 1 0 0 10.800a5.400 5.400 0 1 0 0-10.800zM11 9.600a1.400 1.400 0 1 1 0 2.800a1.400 1.400 0 1 1 0-2.800z");
+      charge.lastElementChild.textContent = `${battery.level}%`;
+      charge.ariaLabel = `Battery ${battery.level}%${battery.charging ? ", charging" : ""}`;
+    }
+    dated = battery ? dayEl.children[0].offsetWidth + 12 + dayEl.children[1].offsetWidth : 0;
+    shownFace.dataset.one = "";
+  }
   function drawClock() {
     const [h, m] = timeNow(), day = new Date().toLocaleDateString(navigator.language, { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
     const one = inOne(), t = h + m + one;
     if (face.dataset.t !== t) (face.dataset.t = t), phFace(face, h, m, clockFont, one), (shownFace.dataset.one = ""), drawSamples(), drawChange(h, m);
-    if (dayEl.textContent !== day) dayEl.textContent = shownDay.textContent = day, (shownFace.dataset.one = "");
+    if (dayEl.dataset.day !== day) (dayEl.dataset.day = day), drawDay();
     const shows = value("one") >= 0.5;
     if (sheet === "clock" && shownFace.dataset.one !== String(shows)) (shownFace.dataset.one = shows), (faceLong = phFace(shownFace, h, m, clockFont, shows)), (dayLong = shownDay.offsetWidth), draw();
   }
@@ -1969,6 +1990,7 @@ function createPhoneUI(engine) {
     },
     /* How far the camera comes down from the top, in the page's pixels */
     setRoom(room) { topRoom = room; resized(); },
+    setBattery(level, charging) { battery = { level, charging }; drawDay(); drawClock(); draw(); },
     onNote(text) {
       const el = $(".toast");
       el.textContent = text;

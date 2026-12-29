@@ -34,7 +34,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Playlists and search stay in Spotify.
 - Real vinyls in a color that suits the cover first, plain black last. An album with only a black one gets a made-up one, and the black one stays in the crate. Made-up ones have their own crate. Their first pictures are drafts that look like the finished ones (`test/app.mjs drafts`).
 - New albums are looked up on Wi-Fi only, unless changed in Settings.
-- Lock screen: three looks, a tap goes around them, and it stays on the last one. The tonearm plays and skips, so there are no buttons. A swipe up or back shows the phone's own lock screen at once, without asking for the PIN.
+- Lock screen: three looks, a tap goes around them, and it stays on the last one. The tonearm plays and skips, so there are no buttons. The phone's status bar is hidden there, and a swipe down brings it. The battery is beside the date, as a little vinyl whose ring is the charge. A swipe up or back shows the phone's own lock screen at once, without asking for the PIN.
 - Unlocking with a finger or a face goes straight through to what was open, on any Android phone. It should feel as without Spinyl: the lock screen comes out of the dark, and is gone before it is seen if the phone is unlocked already.
 - Notifications are the phone's own. Spinyl doesn't read or draw them.
 - One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
