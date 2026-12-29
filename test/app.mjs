@@ -1,5 +1,5 @@
 // What the app does, in a browser: node test/app.mjs
-import { open, file } from "./page.mjs";
+import { open, file, SONGS } from "./page.mjs";
 let bad = 0;
 const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
 const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
@@ -717,7 +717,53 @@ async function clock() {
     await finish(p, brand);
   }
 }
-const parts = { clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* The music comes from another device, so Spotify on the phone hears of everything late, and a play that follows a pause closely gets lost */
+async function remote() {
+  const o = await open();
+  await o.play("a", { position: 40000 }); await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1); await o.wait(1500);
+  await o.ui((song) => {
+    const there = { playing: true, position: Spicetify.Player.getProgress(), at: Date.now() }, LATE = 500;
+    let known = true; // whether the phone's Spotify thinks that it plays
+    const at = () => there.position + (there.playing ? Date.now() - there.at : 0);
+    const tell = (by = 0) => { const s = { ...song, playing: there.playing, position: at() + by, speed: 1 }; setTimeout(() => { known = s.playing; Phone.setState({ ...s, position: s.position + (s.playing ? LATE : 0) }); }, LATE); };
+    const set = (more) => { Object.assign(there, { position: at(), at: Date.now() }, more); };
+    Android.send = (t) => {
+      const m = JSON.parse(t);
+      sent.push(m);
+      if (m.what === "play" && known) return; // nothing to do, it thinks
+      const f = { play: () => set({ playing: true }), pause: () => set({ playing: false }), seek: () => set({ position: m.value }) }[m.what];
+      if (f) tell(), setTimeout(() => { f(); tell(); }, LATE);
+    };
+    window.there = there, window.tellNow = tell;
+    // What the page shows, over and over
+    window.shown = [];
+    setInterval(() => shown.push({ t: Date.now(), at: Spicetify.Player.getProgress(), playing: Spicetify.Player.isPlaying(), line: document.querySelectorAll(".words button.was").length }), 50);
+  }, { ...SONGS.a });
+  const point = (p) => o.ui((p) => __realVinyl.ui.getNeedle(p), p), from = await point();
+  await o.page.mouse.move(from.x, from.y); await o.page.mouse.down();
+  for (let i = 1; i <= 8; i++) { const n = await point(0.2 + 0.15 * i / 8); await o.page.mouse.move(n.x, n.y); }
+  await o.page.mouse.up();
+  const start = await o.ui(() => Date.now());
+  await o.wait(5500);
+  const after = await o.ui((start) => ({ there: there.playing, all: shown.filter((s) => s.t > start + 100) }), start), least = Math.min(...after.all.map((s) => s.at));
+  ok("after moving the arm the other device plays on", after.there && (await last(o, "seek")).value > 60000, JSON.stringify([after.there, await last(o, "seek")]));
+  ok("and meanwhile it doesn't look paused", after.all.every((s) => s.playing));
+  ok("nor back at the old place", least > (await last(o, "seek")).value - 1600, least);
+  await o.page.click(".controls [data-do=toggle]"); await o.wait(3000);
+  ok("the pause button still pauses it", await o.ui(() => !there.playing && !Spicetify.Player.isPlaying()));
+  await o.page.click(".controls [data-do=toggle]"); await o.wait(5000);
+  ok("and play plays", await o.ui(() => there.playing && Spicetify.Player.isPlaying()));
+  await o.ui(() => { Object.assign(there, { playing: false, position: there.position + Date.now() - there.at, at: Date.now() }); tellNow(); }); await o.wait(1400);
+  ok("a pause on the other device is believed", await o.ui(() => !Spicetify.Player.isPlaying()));
+  await o.ui(() => { Object.assign(there, { playing: true, at: Date.now() }); tellNow(); }); await o.wait(1200);
+  await o.page.click(".controls .words"); await o.wait(2000);
+  const [begin] = await o.ui(() => [Date.now()]);
+  for (const by of [700, -900, 500, -1100, 800, -600, 900, -900, 0]) { await o.ui((by) => tellNow(by), by); await o.wait(900); }
+  const run = await o.ui((begin) => shown.filter((s) => s.t > begin), begin), back = run.filter((s, i) => i && s.at < run[i - 1].at).length, jumps = run.filter((s, i) => i && s.line < run[i - 1].line).length;
+  ok("the lyrics never go back when Spotify's times jump about", !back && !jumps && run.at(-1).line > run[0].line, `${back} ${jumps} ${run[0].line} ${run.at(-1).line}`);
+  await finish(o, "remote");
+}
+const parts = { remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

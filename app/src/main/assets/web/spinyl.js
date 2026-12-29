@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "ad56f73";
+  const VERSION = "acf1c43";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -3094,7 +3094,7 @@ function createPhoneUI(engine) {
     go("held", 0, 250);
     go("nudge", 0, 0);
     if (!dropped) a.played && play(null);
-    else if (skip === "next") ask(), (stays = 1), player.next(), a.played || play(null);
+    else if (skip === "next") ask(), (stays = 1), player.next(), a.played ? phone.insist(true) : play(null); // it was paused as the arm was lifted
     // A few seconds into a song Spotify's own button only starts it again, so this goes to the start first
     else if (skip === "back") ask(), (stays = 0), player.seek(0), setTimeout(() => { player.back(); play(null); }, 350);
     else if (on) (stays = null), play(to * player.getDuration());

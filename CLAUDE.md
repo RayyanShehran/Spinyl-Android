@@ -47,3 +47,4 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - What looks fine in a desktop browser can flash or stop on a phone. Don't repaint moving things in each frame, and draw what comes next at almost no opacity before it is needed.
 - Spotify first gives a gray record icon in place of a new cover. `NowPlaying.kt` and `web/build.py` both recognize it, in the same way.
 - After an update Android connects the notification listener late, so `Player` reads the media session itself.
+- When Spotify plays on another device it answers late: a play right after a pause can get lost, and the old place comes back for a moment. `web/spotify.js` waits, asks again and lets the time glide (`insist`, `isOld`). `node test/app.mjs remote` plays that device.

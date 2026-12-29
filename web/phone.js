@@ -1000,7 +1000,7 @@ function createPhoneUI(engine) {
     go("held", 0, 250);
     go("nudge", 0, 0);
     if (!dropped) a.played && play(null);
-    else if (skip === "next") ask(), (stays = 1), player.next(), a.played || play(null);
+    else if (skip === "next") ask(), (stays = 1), player.next(), a.played ? phone.insist(true) : play(null); // it was paused as the arm was lifted
     // A few seconds into a song Spotify's own button only starts it again, so this goes to the start first
     else if (skip === "back") ask(), (stays = 0), player.seek(0), setTimeout(() => { player.back(); play(null); }, 350);
     else if (on) (stays = null), play(to * player.getDuration());
