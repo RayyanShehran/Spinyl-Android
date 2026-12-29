@@ -27,7 +27,7 @@ class LockActivity : HostActivity() {
 
     private val unlocked = object : BroadcastReceiver() {
         // With a finger or a face it can be unlocked at any time. Then whatever was open before is there again.
-        override fun onReceive(context: Context, intent: Intent) = done()
+        override fun onReceive(context: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_ON) watch() else done() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +37,8 @@ class LockActivity : HostActivity() {
         swiped = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) for (way in intArrayOf(OVERRIDE_TRANSITION_OPEN, OVERRIDE_TRANSITION_CLOSE)) overrideActivityTransition(way, 0, 0)
         if (mode == "app") settle() else window.insetsController?.hide(WindowInsets.Type.navigationBars())
-        registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
+        registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }, RECEIVER_NOT_EXPORTED)
+        if (mode == "lock") screenOff()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -56,6 +57,7 @@ class LockActivity : HostActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             inRecents(false)
         }
+        screenOff()
         Page.attach(this, true)
     }
     private var inFront = false
@@ -72,9 +74,36 @@ class LockActivity : HostActivity() {
     }
     override fun onDestroy() {
         frame.removeCallbacks(settling)
+        frame.removeCallbacks(watching)
         unregisterReceiver(unlocked)
         if (open === this) open = null
         super.onDestroy()
+    }
+
+    /**
+     * A finger or a face goes straight through to what was open before, as on the phone's own lock screen. Not every phone says so
+     * with ACTION_USER_PRESENT while an app is over its lock screen: some only count as unlocked. So it is looked at as well, all the
+     * time while the screen is on, and a few times after it went off, as phones may lock a little later.
+     */
+    private var locked = false // it was, since the screen went off. A phone that stays unlocked near a watch keeps this lock screen.
+    private val watching = Runnable { watch() }
+    private fun screenOff() {
+        locked = false
+        frame.removeCallbacks(watching)
+        for (wait in longArrayOf(300, 1500, 6000, 31000)) frame.postDelayed(watching, wait)
+    }
+    private fun watch() {
+        if (mode != "lock" || isFinishing) return
+        val guard = getSystemService(KeyguardManager::class.java)
+        if (guard.isDeviceLocked) locked = true
+        if (!getSystemService(PowerManager::class.java).isInteractive) return
+        frame.removeCallbacks(watching)
+        if (guard.isDeviceSecure && !guard.isKeyguardLocked) return done()
+        if (locked && !guard.isDeviceLocked && after == null) {
+            locked = false
+            unlock { } // the phone's own lock screen is still there, and goes without asking again
+        }
+        frame.postDelayed(watching, 250)
     }
 
     private fun done() {

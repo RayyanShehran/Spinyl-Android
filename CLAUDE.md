@@ -1,0 +1,49 @@
+# Spinyl for Android
+
+Follows what Spotify plays on the same phone and shows that album's real vinyl, spinning, in an app and on a lock screen of its own. For looks only and not commercial. It uses the record engine of the [desktop add-on](https://github.com/RayyanShehran/Spinyl).
+
+Keep this file current and short: a pull request that changes something described here changes it here too.
+
+## Commands
+
+```sh
+python3 web/build.py                  # after every change in web/ or engine/. Commit app/src/main/assets/web/ with it.
+./gradlew :app:assembleDebug
+node test/app.mjs controls            # one part. All at once time out on a slow computer.
+node test/arm.mjs && node test/motion.mjs
+```
+
+Part names are at the end of `test/app.mjs`. The tests use made-up songs in a browser. Unlocking, notifications and how smooth it is have to be tried on a phone.
+
+## Where things are
+
+- `app/src/main/java/dev/spinyl/mobile/`: `NowPlaying.kt` reads and controls Spotify and opens the lock screen (`Player`), `Page.kt` has the one web page that the app and the lock screen share, `LockActivity.kt` the lock screen, which can become the app, `MainActivity.kt` the app.
+- `web/phone.js` and `phone.css`: everything on the screen. `clock.js`: the clock's fonts and matching a screenshot. `spotify.js`: stands in for the parts of Spotify's desktop app that the engine asks.
+- `engine/`: the desktop's code, unchanged. `web/build.py` puts it together with `web/`.
+- `releases/README.md`: how to release.
+
+## Rules
+
+- Never edit `engine/`. Change it in the desktop repo, or for the phone only with a `swap()` in `web/build.py`.
+- Discogs photos: not commercial, not shown once six hours old, always with the "Data provided by Discogs" link.
+- Keep the service's name `NowPlaying`, the id `dev.spinyl.mobile`, the signing key and the stored names that start with `real-vinyl`. Otherwise people lose their access, updates or settings.
+- No keys, tokens, real covers, record photos or lyrics in the repo.
+
+## Decided
+
+- Playlists and search stay in Spotify.
+- Real vinyls in a color that suits the cover first, plain black last. An album with only a black one gets a made-up one, and the black one stays in the crate. Made-up ones have their own crate.
+- New albums are looked up on Wi-Fi only, unless changed in Settings.
+- Lock screen: three looks, a tap goes around them, and it stays on the last one. The tonearm plays and skips, so there are no buttons. A swipe up or back shows the phone's own lock screen at once, without asking for the PIN.
+- Unlocking with a finger or a face goes straight through to what was open, on any Android phone.
+- Notifications are the phone's own. Spinyl doesn't read or draw them.
+- One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
+- Only a tap on the vinyl or its cover changes the view. Lyrics turn the page sideways.
+- Quick taps make one movement to the last target. The app moves at the lock screen's speed.
+- Settings are big words and dots, not Android's usual switches.
+
+## Easy to get wrong
+
+- What looks fine in a desktop browser can flash or stop on a phone. Don't repaint moving things in each frame, and draw what comes next at almost no opacity before it is needed.
+- Spotify first gives a gray record icon in place of a new cover. `NowPlaying.kt` and `web/build.py` both recognize it, in the same way.
+- After an update Android connects the notification listener late, so `Player` reads the media session itself.

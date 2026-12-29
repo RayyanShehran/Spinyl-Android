@@ -93,7 +93,9 @@ const PH_LCH = {
     }
   },
 };
-function phColors(art, ground) {
+/* The colors to choose from for the clock and the text. They stay the same with every album, only "auto" doesn't. */
+const PH_TINTS = { white: [255, 255, 255], yellow: [255, 224, 102], orange: [255, 190, 122], pink: [255, 183, 206], purple: [212, 190, 255], blue: [158, 210, 255], green: [158, 232, 180] };
+function phColors(art, ground, chosen) {
   const side = Math.sqrt(ground.length / 4);
   let [a, z, n, lights] = [0, 0, 0, []];
   for (let i = 0; i < ground.length; i += 4) {
@@ -125,9 +127,11 @@ function phColors(art, ground) {
   const behind = lights.sort((p, q) => p - q)[Math.floor(lights.length * 0.95)], enough = (rgb, by = 1) => (PH_LCH.of(...rgb)[3] + 0.05) / (behind * by + 0.05) >= 4.5;
   let L = 0.9, light = PH_LCH.rgb(L, Math.min(0.11, 1.2 * strong), hue);
   while (!enough(light) && L < 0.985) light = PH_LCH.rgb((L += 0.01), Math.min(0.11, 1.2 * strong), hue);
+  const auto = light;
+  if (chosen) light = chosen;
   let shade = 0; // of black over the background, in the way a screen mixes them
   while (!enough(light, (1 - shade) ** 2.2) && shade < 0.7) shade += 0.02;
-  return { light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
+  return { auto, light, ink: PH_LCH.rgb(0.27, Math.min(0.05, deep), way), shade };
 }
 
 /* A song's name in the app: one line of up to 56, or two of up to 46 or three of up to 32 where one or two would be smaller than 40.
@@ -290,6 +294,7 @@ function createPhoneUI(engine) {
         <div class=set>Clock on the lock screen<div><button class=change aria-label="Change the clock"><svg></svg>${phIcon("on", 22)}</button></div></div>
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
+        <div class=set>Clock and text<div class=tints data-key=tint><button value=auto aria-label="Matches the album">A</button>${Object.entries(PH_TINTS).map(([name, rgb]) => `<button value=${name} aria-label="${name[0].toUpperCase() + name.slice(1)}" style="--tone:rgb(${rgb.join()})"></button>`).join("")}</div></div>
         <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
@@ -585,7 +590,7 @@ function createPhoneUI(engine) {
     drawn = { box, pivot: q.pivot, angle: q.angle, scale, turn: q.turn };
     show(arm, song ? value("armed") * (1 - (q.off || 0)) : 0);
     const opening = value("opening");
-    show(world.children[2], mode === "app" ? value("darker") * opening : 0);
+    show(world.children[2], value("darker"));
     if (root.classList.contains("opening")) {
       const k = running("opening") ? (now - moves.opening.start) / moves.opening.time : 1;
       lock.style.opacity = k < 1 ? 1 - PH_EASE(k / 0.4) : "";
@@ -1267,9 +1272,13 @@ function createPhoneUI(engine) {
     const art = read(cover, 64), small = read(made.canvas, 32);
     return { usesRecord: made.usesRecord, art, small, picture: made.canvas.transferToImageBitmap?.() || made.canvas };
   }
-  function paintApp({ art, small }) {
-    const { light, ink, shade } = phColors(art, small);
-    for (const [name, rgb] of Object.entries({ light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
+  let painted = null; // what the text's color was made from
+  function paintApp(made = painted) {
+    painted = made;
+    const chosen = PH_TINTS[look("tint", "auto")];
+    if (!made) return void (chosen ? root.style.setProperty("--light", `rgb(${chosen.join()})`) : root.style.removeProperty("--light"));
+    const { auto, light, ink, shade } = phColors(made.art, made.small, chosen);
+    for (const [name, rgb] of Object.entries({ auto, light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
     go("darker", shade, 900);
   }
   let borrows = false; // the background still waits for the record's colors
@@ -1738,7 +1747,7 @@ function createPhoneUI(engine) {
   /* The settings */
   function drawOptions() {
     for (const group of all(".set > [data-key]")) {
-      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { arm: "silver", search: "wifi" }[key]);
+      const { key } = group.dataset, now = key === "lock" ? String(+(has.lock && has.overlay)) : look(key, { arm: "silver", search: "wifi", tint: "auto" }[key]);
       for (const b of group.children) b.setAttribute("aria-pressed", String(b.value === now));
     }
     go("graphite", look("arm", "silver") === "graphite" ? 1 : 0, moves.graphite ? 350 : 0);
@@ -1749,6 +1758,7 @@ function createPhoneUI(engine) {
     if (key === "lock") return phone.send("lock", value === "1");
     settings.set("phone-" + key, value);
     if (key === "search") engine.networkChanged();
+    if (key === "tint") root.classList.add("tinted"), paintApp();
     drawOptions();
     draw();
   });
@@ -2024,6 +2034,7 @@ function createPhoneUI(engine) {
   player.addEventListener("onprogress", draw);
   drawPlaying();
   drawOptions();
+  paintApp();
   root.dataset.mode = mode;
   drawSetup();
   resized();
