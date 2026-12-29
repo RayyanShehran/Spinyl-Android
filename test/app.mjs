@@ -782,7 +782,31 @@ async function remote() {
   ok("the lyrics never go back when Spotify's times jump about", !back && !jumps && run.at(-1).line > run[0].line, `${back} ${jumps} ${run[0].line} ${run.at(-1).line}`);
   await finish(o, "remote");
 }
-const parts = { remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* An album with many real vinyls: the pictures of those far away are given back, and come again */
+async function many() {
+  const o = await open();
+  await o.play("a"); await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1);
+  await o.ui(() => {
+    const { engine } = __realVinyl.ui, was = engine.getRecords;
+    engine.getRecords = () => { const r = was(), [one] = r.records; return one ? { ...r, records: [...r.records, ...Array.from({ length: 16 }, (_, i) => ({ ...one, key: "x" + i, name: "Vinyl " + i }))] } : r; };
+  });
+  const front = () => o.ui(() => [...document.querySelectorAll(".kind")].sort((a, b) => b.style.opacity - a.style.opacity)[0].textContent);
+  await o.page.click(".choose"); await o.wait(2500);
+  const names = [await front()], empty = [];
+  for (let i = 0; i < 20; i++) {
+    await o.page.mouse.move(180, 440); await o.page.mouse.down(); await o.page.mouse.move(180, 620, { steps: 4 }); await o.page.mouse.up(); await o.wait(1100);
+    names.push(await front());
+    // The middle of the vinyl in front is seen, on the canvases or as the one that is on
+    const seen = await o.ui(() => +document.querySelector(".rec.now").style.opacity > 0.5 || [...document.querySelectorAll(".deck")].some((c) => c.width > 1 && c.getContext("2d").getImageData(c.width * 0.5, c.height * (430 / 780), 1, 1).data[3] > 200));
+    if (!seen) empty.push(names.at(-1));
+  }
+  ok("each pull brings another vinyl, all the way round", new Set(names).size >= 17, names.join());
+  ok("none of them is empty", !empty.length, empty.join());
+  await o.ui(() => Phone.back()); await o.wait(1300);
+  ok("and the main screen has nothing left of them", await o.ui(() => [...document.querySelectorAll(".deck")].every((c) => c.style.visibility === "hidden") && +document.querySelector(".main").style.opacity === 1));
+  await finish(o, "many");
+}
+const parts = { many, remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
