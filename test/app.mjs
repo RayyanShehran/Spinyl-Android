@@ -266,6 +266,10 @@ async function nothing() {
       if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(a.s + " over " + b.s); }));
     return out.join("; ");
   });
+  // Opened before anything played, with the view that has the cover
+  await o.ui(() => localStorage.setItem("real-vinyl:phone-cover", "1")); await o.page.reload(); await o.wait(1500);
+  ok("without a song yet there is no empty cover", (await visible(o, ".app .empty b")) && !(await visible(o, ".world .cover")) && !(await visible(o, ".arm")));
+  await o.ui(() => localStorage.setItem("real-vinyl:phone-cover", "")); await o.page.reload(); await o.wait(1500);
   const turned = () => o.ui(() => __realVinyl.ui.engine.getAngle());
   await o.play("a"); await o.wait(4500);
   await o.play(null); await o.wait(2000);
@@ -613,6 +617,18 @@ async function early() {
   await o.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => k.made && k.sharp).length >= 4, null, { timeout: 20000 }).catch(() => {});
   ok("those at the front get sharp", (await crates()).filter((k) => k.sharp).length >= 4);
   await o.ui(() => Phone.back()); await o.wait(1200);
+  // Pictures that take long. A plain black disc in their place was taken for the vinyl itself.
+  const slow = await open();
+  await slow.play("a"); await slow.page.waitForFunction(() => __realVinyl.ui.engine.getRecords().records.length > 0); await slow.wait(900);
+  await slow.ui(() => { const decode = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = async function () { await new Promise((d) => setTimeout(d, 3500)); return decode.call(this); }; });
+  await slow.page.click(".controls .choose"); await slow.wait(900);
+  await slow.page.mouse.move(180, 480); await slow.page.mouse.down(); await slow.page.mouse.move(180, 660, { steps: 8 }); await slow.page.mouse.up(); await slow.wait(600);
+  const inFront = () => slow.ui(() => Math.max(...[...document.querySelectorAll(".deck")].map((c) => (c.width > 1 && +c.style.opacity > 0 ? c.getContext("2d").getImageData(c.width / 2, c.height * 0.72, 1, 1).data[3] : 0))));
+  let waiting = 0;
+  for (let i = 0; i < 20 && !waiting; i++) waiting = await inFront(), await slow.wait(100);
+  await slow.page.waitForFunction(() => __realVinyl.ui.getCrates().filter((k) => !k.made).every((k) => k.there)); await slow.wait(600);
+  ok("a vinyl that is still on its way is only hinted at", waiting > 0 && waiting < 70 && (await inFront()) === 255, `${waiting} ${await inFront()}`);
+  await finish(slow, "early, slow pictures");
   const words = () => o.ui(() => { const e = document.querySelector(".lyr"), s = getComputedStyle(e); return [s.visibility, +s.opacity, e.inert].join(); });
   const b = await (await o.page.$(".controls .words")).boundingBox();
   ok("the lyrics are not drawn until they are needed", (await words()).startsWith("hidden"), await words());

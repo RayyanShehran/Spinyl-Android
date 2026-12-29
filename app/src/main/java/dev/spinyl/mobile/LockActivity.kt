@@ -14,7 +14,7 @@ import android.view.WindowInsets
 import org.json.JSONObject
 
 /**
- * The page over the lock screen. NowPlaying opens it when the screen turns off while music plays.
+ * The page over the lock screen. Player opens it when the screen turns off while music plays.
  *
  * Its vinyl icon makes it the app itself, once the phone is unlocked. Opening MainActivity instead would be a change between two
  * apps for Android, with its own animation and an old picture of the app, and no app can turn that off everywhere.

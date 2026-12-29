@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "02fbc6e";
+  const VERSION = "c9f1d3e";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2658,7 +2658,7 @@ function createPhoneUI(engine) {
     place(nowRec, beside(under, comes), 300);
     show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? placesOf(worn)[0].a : 0, q.h) : 1));
     place(nowCover, beside(cover, comes), 300);
-    show(nowCover, q.covered > 0 ? 1 : 0);
+    show(nowCover, q.covered > 0 && (song || nowCover.dataset.has) ? 1 : 0); // there is no picture until the first song
     place(lone, beside(inside(under), comes), 300);
     show(lone, song ? Math.min(1, (1 - d) * 1.4) * (1 - Math.min(1, q.covered * 3)) * (1 - (q.h || 0)) : 0);
     const arriving = drawOthers(q);
@@ -2752,9 +2752,11 @@ function createPhoneUI(engine) {
       const front = Math.abs(d) < 0.5, there = k.disc ? Math.min(1, (clock - k.since) / 250) : 0;
       const seen = h > 0 && !(isWorn(k) && !i) ? a * (k.failed && !front ? 0 : 1) * (k === worn ? h : 1) : 0;
       if (seen <= 0.004) continue;
-      arriving ||= there > 0 && there < 1;
+      const waits = (1 - there) * Math.max(0, 1 - Math.abs(d)); // only the one in front is seen before its picture is there
+      if (!there && !waits) continue;
+      arriving ||= (there > 0 && there < 1) || (!k.disc && waits > 0 && !k.failed);
       // Those in front of the one that is on are above it, the others below
-      decks[+(inUse().crate === k.crate && d < depth(inUse()))].list.push({ k, d, seen, there, box: centered(pickBox(k, h, d), true) });
+      decks[+(inUse().crate === k.crate && d < depth(inUse()))].list.push({ k, d, seen, there, waits, box: centered(pickBox(k, h, d), true) });
     }
     const px = unit() * devicePixelRatio, [wide, high] = [innerWidth, innerHeight].map((n) => Math.round(n * devicePixelRatio));
     for (const deck of decks) {
@@ -2768,25 +2770,25 @@ function createPhoneUI(engine) {
       const pen = (deck.pen ||= el.getContext("2d")), { shadow, sheen, size, pad } = looksOf(across());
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, wide, high);
-      for (const { k, d, seen, there, box: [x, y, s] } of list.sort((a, b) => b.d - a.d)) {
+      for (const { k, d, seen, there, waits, box: [x, y, s] } of list.sort((a, b) => b.d - a.d)) {
         const half = size / 2, all = (s * px) / size, dark = shade(d);
         pen.setTransform(all, 0, 0, all, wide / 2 + (x + s / 2) * px, high / 2 + (y + s / 2) * px);
-        pen.globalAlpha = seen;
-        pen.drawImage(shadow, -half - pad, -half - pad);
-        const round = (alpha) => { pen.globalAlpha = seen * alpha; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.fill(); };
-        if (there < 1) { // still on its way: a plain one in its color
-          const color = (k.made && designed?.colors[tone]) || [26, 26, 26];
-          pen.fillStyle = `rgb(${color.map(Math.round)})`;
-          round(1);
-          pen.drawImage(sheen, -half, -half);
+        const round = (alpha, r = half) => { pen.globalAlpha = seen * alpha; pen.beginPath(); pen.arc(0, 0, r, 0, 7); pen.fill(); };
+        if (waits) { // still on its way: only where it will be, softly brighter and darker, so it isn't taken for a black vinyl
+          pen.fillStyle = "#fff";
+          const soft = waits * (k.failed ? 0.08 : 0.1 + 0.04 * Math.sin(clock / 320));
+          round(soft); round(soft, 0.34 * half);
           pen.fillStyle = "#000";
         }
+        if (!there) continue;
+        pen.globalAlpha = seen * there;
+        pen.drawImage(shadow, -half - pad, -half - pad);
         if (k.disc) {
           pen.globalAlpha = seen * there;
           pen.rotate(angle); pen.drawImage(k.disc, -half, -half, size, size); pen.rotate(-angle);
           pen.drawImage(sheen, -half, -half);
         }
-        if (dark > 0) round(dark);
+        if (dark > 0) round(dark * there);
       }
     }
     return arriving;
@@ -3681,19 +3683,26 @@ function createPhoneUI(engine) {
   const FAR = 6; // the pictures of those further away are given back
   /* The ones on the screen get their pictures, one after the other, then those at the front of the other crate and the next ones */
   async function loadNear() {
+    // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
+    for (const n of [0, 1, 2, 3]) { const k = frontOf(0, n); if (k && !k.made && !k.disc && !k.failed && !k.opening) k.opening = true, press(k); }
     if (loading) return;
-    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
+    const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)).filter((k) => !k?.opening); // it can be between the two under a finger
     for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
       k.disc.width = 0;
       const small = k.small?.of === k.made ? k.small.disc : null;
       Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
     }
     // A made-up one takes a phone about half a second. As small pictures all of them are there at once, and then come the sharp ones.
-    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to), shown = c ? null : near(c, [0, 1, 2, 3]).find((k) => k && !k.disc && !k.failed);
-    const quick = shown ? null : kinds.filter((k) => k.made && k.old && !k.rough && !k.failed).sort((a, b) => distance(a) - distance(b))[0];
-    const k = shown || quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
+    const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to),
+      quick = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed).sort((a, b) => distance(a) - distance(b))[0];
+    const k = quick || [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].find((k) => k && (!k.disc || k.old) && !k.failed);
     if (!k) return;
     loading = true;
+    await press(k, k === quick);
+    loading = false;
+    loadNear();
+  }
+  async function press(k, quick) {
     try {
       const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url, quick ? SMALL : undefined);
       if (look === k.made) { // not in another color meanwhile
@@ -3702,9 +3711,8 @@ function createPhoneUI(engine) {
         draw();
         if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
-    } catch { k.failed = true; }
-    loading = false;
-    loadNear();
+    } catch { k.failed = true; draw(); }
+    k.opening = false;
   }
   /* The crates are filled a moment after the vinyl is there, so they are ready when they are opened. On mobile data only then. */
   let filling = 0;

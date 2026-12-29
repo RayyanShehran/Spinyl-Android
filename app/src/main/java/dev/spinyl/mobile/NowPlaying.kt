@@ -1,5 +1,6 @@
 package dev.spinyl.mobile
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -29,13 +30,24 @@ import kotlin.math.sin
 const val SPOTIFY = "com.spotify.music"
 
 /**
- * Follows what Spotify plays, through Android's media controls. Android lets only apps with notification access do that, so this is
- * a notification listener, but it doesn't look at notifications. It also opens the lock screen when the screen turns off.
+ * Android lets only apps with notification access see what is playing, so this is a notification listener, but it doesn't look at
+ * notifications. Android keeps Spinyl running for it, so the lock screen can open. Its name can't change, or the access is lost.
  */
 class NowPlaying : NotificationListenerService() {
+    override fun onListenerConnected() { Player.start(this); Page.tellPhone() }
+    override fun onListenerDisconnected() { if (!Phone.hasAccess(this)) Player.stop() }
+}
+
+/**
+ * Follows what Spotify plays, through Android's media controls, and opens the lock screen when the screen turns off. The access is enough
+ * for that. After an update Android can take a while to connect the listener above again, so the app doesn't wait for it.
+ */
+@SuppressLint("StaticFieldLeak") // only ever the whole app
+object Player {
+    private lateinit var app: Context
+    private var running = false
     private val main = Handler(Looper.getMainLooper())
-    private val worker = HandlerThread("covers").apply { start() }
-    private val background = Handler(worker.looper)
+    private val background = Handler(HandlerThread("covers").apply { start() }.looper)
     private var controller: MediaController? = null
     private var pausedAt = 0L
 
@@ -54,24 +66,27 @@ class NowPlaying : NotificationListenerService() {
         }
     }
 
-    override fun onListenerConnected() {
-        running = this
-        val manager = getSystemService(MediaSessionManager::class.java)
-        val self = ComponentName(this, NowPlaying::class.java)
-        manager.removeOnActiveSessionsChangedListener(sessions)
-        manager.addOnActiveSessionsChangedListener(sessions, self, main)
-        follow(manager.getActiveSessions(self))
-        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }, RECEIVER_NOT_EXPORTED)
-        Page.tellPhone()
+    /** Also when it runs already: then it only looks again what is playing */
+    fun start(context: Context) {
+        app = context.applicationContext
+        val manager = app.getSystemService(MediaSessionManager::class.java)
+        val self = ComponentName(app, NowPlaying::class.java)
+        try {
+            val all = manager.getActiveSessions(self)
+            manager.removeOnActiveSessionsChangedListener(sessions) // Android may have dropped it while the access was off
+            manager.addOnActiveSessionsChangedListener(sessions, self, main)
+            if (!running) {
+                app.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }, Context.RECEIVER_NOT_EXPORTED)
+                running = true
+            }
+            follow(all)
+        } catch (_: SecurityException) { stop() } // the access has just been turned off
     }
-
-    override fun onListenerDisconnected() = stop()
-    override fun onDestroy() { stop(); worker.quitSafely(); super.onDestroy() }
-    private fun stop() {
-        if (running !== this) return
-        running = null
-        getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(sessions)
-        unregisterReceiver(screen)
+    fun stop() {
+        if (!running) return
+        running = false
+        app.getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(sessions)
+        app.unregisterReceiver(screen)
         follow(null)
     }
 
@@ -92,7 +107,7 @@ class NowPlaying : NotificationListenerService() {
     private fun changed() {
         pausedAt = if (playing) 0 else if (pausedAt == 0L) SystemClock.elapsedRealtime() else pausedAt
         // The record is looked for while the screen is still off, so it is there when it turns on
-        if (playing && Phone.lock(this)) Page.start(this)
+        if (playing && Phone.lock(app)) Page.start(app)
         val now = controller
         background.removeCallbacksAndMessages(null)
         val metadata = now?.metadata
@@ -125,8 +140,8 @@ class NowPlaying : NotificationListenerService() {
     private var song0: JSONObject? = null
 
     /** The song as it is right now, for the page */
-    private fun state(): JSONObject? {
-        val song = song0 ?: return null
+    fun state(): JSONObject? {
+        val song = song0.takeIf { running } ?: return null
         val state = controller?.playbackState ?: return song.put("playing", false)
         val on = state.state == PlaybackState.STATE_PLAYING
         val gone = if (on) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0
@@ -168,7 +183,7 @@ class NowPlaying : NotificationListenerService() {
         val crc = CRC32()
         for (y in 0 until 24) for (x in 0 until 24) { val p = small.getPixel(x, y); for (s in 0..16 step 8) crc.update(p shr s and 255) }
         val name = "%08x%d.jpg".format(crc.value, cover.width)
-        val folder = Page.covers(this)
+        val folder = Page.covers(app)
         val file = File(folder, name)
         if (!file.exists()) {
             val part = File(folder, "$name.part")
@@ -183,33 +198,28 @@ class NowPlaying : NotificationListenerService() {
         val longPaused = pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 10 * 60_000
         if (LockActivity.shown != null && (longPaused || controller == null)) return LockActivity.shown!!.close()
         val again = LockActivity.swiped && !longPaused && controller != null // it was there a moment ago, so also while paused
-        if ((!playing && !again && LockActivity.shown == null) || !Phone.lock(this) || !Settings.canDrawOverlays(this)) return
-        startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        if ((!playing && !again && LockActivity.shown == null) || !Phone.lock(app) || !Settings.canDrawOverlays(app)) return
+        app.startActivity(Intent(app, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
     }
 
-    companion object {
-        private var running: NowPlaying? = null
-        /** On its way to another song, Spotify is still playing */
-        private val ON = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
-        val isRunning get() = running != null
-        val state get() = running?.state()
+    /** On its way to another song, Spotify is still playing */
+    private val ON = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
 
-        fun command(what: String, value: Long) {
-            val here = running ?: return
-            val to = here.controller?.transportControls
-            if (to == null) {
-                // Spotify has gone to sleep. Android passes the play button on to the app that played last and wakes it.
-                if (what == "play") for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
-                    here.getSystemService(AudioManager::class.java).dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
-                return
-            }
-            when (what) {
-                "play" -> to.play()
-                "pause" -> to.pause()
-                "next" -> to.skipToNext()
-                "back" -> to.skipToPrevious()
-                "seek" -> to.seekTo(value)
-            }
+    fun command(what: String, value: Long) {
+        if (!running) return
+        val to = controller?.transportControls
+        if (to == null) {
+            // Spotify has gone to sleep. Android passes the play button on to the app that played last and wakes it.
+            if (what == "play") for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
+                app.getSystemService(AudioManager::class.java).dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
+            return
+        }
+        when (what) {
+            "play" -> to.play()
+            "pause" -> to.pause()
+            "next" -> to.skipToNext()
+            "back" -> to.skipToPrevious()
+            "seek" -> to.seekTo(value)
         }
     }
 }
