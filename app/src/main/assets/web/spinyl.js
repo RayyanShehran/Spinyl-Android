@@ -7,11 +7,11 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "cee46fe";
+  const VERSION = "fe7361e";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
-  const KEY = "real-vinyl:", SIZE = 900, FULL = 1080, SIX_HOURS = 6 * 3600e3;
+  const KEY = "real-vinyl:", SIZE = 900, FULL = 1080, SIX_HOURS = 6 * 3600e3 - 120e3; // the timer that looks for old ones comes once a minute
   const ls = { get: k => { try { return localStorage.getItem(KEY + k); } catch { return null; } },
                set: (k, v) => { try { localStorage.setItem(KEY + k, v); } catch {} } };
 
@@ -2188,7 +2188,7 @@ function phLock(up, i, z, one) {
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
 const PH_LESS = 0.94; // the size of the cover and its vinyl when the name under them takes more than one line
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-25, 604, 410], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -2367,6 +2367,7 @@ const phEl = (html) => {
   return box.firstElementChild;
 };
 /* The link to Discogs along the edge of the vinyl. It stands still while that turns. The wide line under it is for the finger. */
+const PH_NOTICE = "This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC."; // Discogs asks for these words
 const phAround = (name) => `<a class="credit around" aria-label="Data provided by Discogs"><svg width=360 height=780><path id=around-${name} /><text><textPath href="#around-${name}" startOffset="50%">Data provided by Discogs</textPath></text></svg></a>`;
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
@@ -2410,7 +2411,7 @@ function createPhoneUI(engine) {
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <div class=set>Clock and text<div class=tints data-key=tint><button value=auto aria-label="Matches the album">A</button>${Object.entries(PH_TINTS).map(([name, rgb]) => `<button value=${name} aria-label="${name[0].toUpperCase() + name.slice(1)}" style="--tone:rgb(${rgb.join()})"></button>`).join("")}</div></div>
-        <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
+        <p class=small>${PH_NOTICE}</p><a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
         <button class=frame><svg class=face></svg><span class=day>${PH_DAY}</span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
@@ -2420,7 +2421,7 @@ function createPhoneUI(engine) {
         <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
         <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
         <input type=password autocomplete=off autocapitalize=off spellcheck=false placeholder="Paste the token" aria-label="Discogs token"><button class=save>Save</button>
-        <p class=small>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.</p><button type=button class=close aria-label=Close>${phIcon("close", 26)}</button></form>
+        <p class=small>${PH_NOTICE}</p><a class=credit>Data provided by Discogs</a><button type=button class=close aria-label=Close>${phIcon("close", 26)}</button></form>
       <div class=setup><h1>Spinyl</h1><p>The real record of the album you play, spinning with the music.</p>
         <div class=step data-step=listener><b>See what Spotify plays</b><span>Turn on notification access for Spinyl. Android only tells apps with that access what is playing. Spinyl reads nothing else from your notifications.</span><button>Turn on</button><button class=blocked>It's greyed out</button></div>
         <div class=step data-step=overlay><b>Show the lock screen</b><span>Let Spinyl appear on top of other apps, so it can open when the screen turns off.</span><button>Turn on</button></div>
@@ -2634,7 +2635,7 @@ function createPhoneUI(engine) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false);
     const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
     const cover = fits(PH_APP.cover), [, y, s] = cover;
-    const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
+    const set = value("options"), on = c * (1 - h) * (1 - set), off = Math.max(PH_EASE(h * 2), PH_EASE(set * 2) * (1 - PH_EASE(value("clock") * 2 - 1))); // the arm is away while a vinyl is chosen and in the settings
     const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
@@ -4163,10 +4164,11 @@ function createPhoneUI(engine) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     drawClock();
+    const old = engine.takeOffOld(); // before the movements end, so its vinyl is gone at once
     arrive();
     const state = engine.getState();
     // Without a connection meanwhile, for example with the screen off
-    if (song && state.onDisc === "none" && !state.searching) engine.onSwitch(true);
+    if (song && !old && state.onDisc === "none" && !state.searching) engine.onSwitch(true);
     else engine.onShown();
     draw();
   });
@@ -4248,6 +4250,11 @@ function createPhoneUI(engine) {
       source: c?.url ? kindOf(c) : "none", onDisc: onDisc ? kindOf(onDisc) : "none", late: late(), discogsUrl: discogsLink(onDisc), note: c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of the real record can't be loaded right now. This made-up one fills in until it can." : c?.made ? (real ? `A real record was found${real.wrong ? ", but only with a picture that isn't the cover's" : real.dark ? " in black" : ", but in colors that don't match the cover"}. This one is a made-up design from the cover.` : "This record is a made-up design from the album cover. " + nothing()) : c?.drawn ? "The label is a photo of the real one. The black vinyl around it is drawn, because no good photo of the whole record was found." : c ? "" : note,
       canTryAnother: choices.filter(o => !o.made).length > (c?.made ? 0 : 1), searching: !!song && !c?.own && searches.has(song.id), black: !!real?.dark, real: !!real, px: c?.px, find: song && `https://www.google.com/search?${new URLSearchParams({ q: `${song.artist} ${clean(song.album)} vinyl record disc`, udm: 2, tbs: "isz:l" })}`, crackle: crackOn, savesDownloads: savesDownloads(), hasToken: !!ls.get("token") }; },
     onShown: () => { wake(); update(!song); },
+    takeOffOld: () => {
+      for (const o of choices) if (o.url && age(o) >= SIX_HOURS) expire(o);
+      if (!onDisc || age(onDisc) < SIX_HOURS) return false;
+      takeOff(); text(); update(true); return true;
+    },
     // Switched off or on in the menu
     onSwitch: on => { if (on) { run(); update(true); } else { job++; song = null; takeOff(); for (const q of searches.values()) q.stop = true; searches.clear(); } },
     useOwnPhoto: useOwn,

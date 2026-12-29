@@ -63,6 +63,7 @@ object Page {
             allowFileAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             textZoom = 100
+            userAgentString = "Spinyl/${BuildConfig.VERSION_NAME}" // Discogs wants every request to say which app it is from
             setSupportZoom(false)
         }
         addJavascriptInterface(Bridge(), "Android")
