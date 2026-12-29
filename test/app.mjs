@@ -479,10 +479,16 @@ async function sleeping() {
   ok("and is loaded again", (await comes(o, ".app > .credit")) && o.asked.slice(before).some((u) => /i\.discogs/.test(u)), o.asked.slice(before).join(" "));
   await o.page.click(".gear"); await o.wait(1500);
   ok("the settings have Discogs' notice, above its link and the vinyl", (await visible(o, ".options .credit")) && await o.ui(() => { const at = (s) => document.querySelector(s).getBoundingClientRect(), all = document.querySelectorAll(".options .set"); return /not affiliated/.test(document.querySelector(".options .small").textContent) && all[all.length - 1].getBoundingClientRect().bottom <= at(".options .small").top + 1 && at(".options .small").bottom <= at(".options .credit").top + 8 && at(".options .credit").bottom - 8 <= at(".rec.now").top; }));
+  ok("with the vinyl in the middle and no arm", await o.ui(() => { const b = document.querySelector(".rec.now").getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - innerWidth / 2) < 1; }) && !(await visible(o, ".arm")));
   await shot(o, "settings-discogs");
   await o.page.click(".options .token"); await o.wait(1200);
   ok("the token's page has the link too", await visible(o, ".key .credit"));
   await shot(o, "token-discogs");
+  await o.ui(() => Phone.back()); await o.wait(1200); await o.page.click(".options .change"); await o.wait(1500);
+  ok("the clock's page has the arm, as on the lock screen", await visible(o, ".arm"));
+  await shot(o, "clock-arm");
+  await o.ui(() => Phone.back()); await o.wait(1200); await o.ui(() => Phone.back()); await o.wait(1200);
+  ok("and so does the main screen again", await visible(o, ".arm"));
   await finish(o, "sleeping");
 }
 async function leaving() {
@@ -499,7 +505,7 @@ async function leaving() {
   await shot(o, "settings");
   ok("Wi-Fi is chosen from the start", (await o.page.getAttribute("[data-key=search] [value=wifi]", "aria-pressed")) === "true");
   const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .small, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); if (e.closest(".tints")) { const b = e.getBoundingClientRect(); return [b.left + 7, b.top + 9, b.right - 7, b.bottom - 9]; } const b = (e.matches(".change") ? e.querySelector("svg") : r).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
-  ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 606) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
+  ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 604) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
   await o.page.click("[data-key=search] [value=any]");
   await o.ui(() => Phone.back());
   ok("with any network it is looked for right away", await comes(o, ".app > .credit"));

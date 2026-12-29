@@ -74,7 +74,7 @@ function phLock(up, i, z, one) {
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
 const PH_LESS = 0.94; // the size of the cover and its vinyl when the name under them takes more than one line
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 606, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-25, 604, 410], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -521,7 +521,7 @@ function createPhoneUI(engine) {
     const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false);
     const V = (box) => centered(box, true), less = phMix(1, PH_LESS, value("name")), fits = ([x, y, s]) => [180 + (x - 180) * less, PH_APP.cover[1] + (y - PH_APP.cover[1]) * less, s * less];
     const cover = fits(PH_APP.cover), [, y, s] = cover;
-    const set = value("options"), on = c * (1 - h) * (1 - set), off = PH_EASE(h * 2); // the arm is away while a vinyl is chosen
+    const set = value("options"), on = c * (1 - h) * (1 - set), off = Math.max(PH_EASE(h * 2), PH_EASE(set * 2) * (1 - PH_EASE(value("clock") * 2 - 1))); // the arm is away while a vinyl is chosen and in the settings
     const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(fits(PH_APP.under)), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
