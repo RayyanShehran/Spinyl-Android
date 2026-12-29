@@ -43,7 +43,7 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 - **Previous and next:** skip as fast as you like. Several quick skips make one movement, straight to the last song. Quick taps on the record do the same with its views.
 - **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
 - **Lyrics:** turns the page on its side, with the record next to the lyrics. Scroll through them, or tap a line to jump there. Tap the record to switch between a big record and the whole one.
-- **Settings** (top right): the lock screen and its clock, the tonearm's color, and whether new records may load on mobile data.
+- **Settings** (top right): the lock screen and its clock, the tonearm's color, whether new records may load on mobile data, and the color of the clock and text. **A** matches the album, and the other colors stay the same for every album.
 
 ### The lock screen
 
@@ -52,6 +52,7 @@ It opens when the screen turns off while music plays.
 - **Record or cover:** tap it to go through the three looks: the record, the record with its cover, and a very large record. Quick taps go straight to the last one, and it stays on the one you left.
 - **Tonearm:** works as in the app, so you can pause and skip from here. Quick skips make one movement here too.
 - **Small record at the top right:** opens the app, after your fingerprint or PIN.
+- **Fingerprint or face:** unlocks the phone straight to what you had open, as usual.
 - **Swipe up or go back** for the phone's own lock screen. Turn the screen off and on to return to Spinyl's.
 - **Notifications:** pull down from the top, as in any app.
 
