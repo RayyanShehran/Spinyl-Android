@@ -232,7 +232,14 @@ svg .f { fill: currentColor; stroke: none; }
 .lock > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .lock { color: var(--light); }
 .face { fill: var(--light); overflow: visible; }
-.day { font-weight: 600; font-size: 18.5px; line-height: 24px; text-align: center; white-space: nowrap; }
+.day { display: flex; justify-content: center; align-items: center; gap: 0 12px; font-weight: 600; font-size: 18.5px; line-height: 24px; white-space: nowrap; }
+.charge { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.charge[hidden] { display: none; }
+.charge svg { flex: none; }
+/* Sideways there is less room beside the clock, and the date is never larger than the song's name */
+.side .day { gap: 0 7px; font-size: 16px; }
+.side .charge span { display: none; }
+.side .charge svg { width: 17px; height: 17px; }
 .lock .song { text-align: center; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }

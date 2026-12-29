@@ -105,6 +105,10 @@ object Page {
     var room = 0f
         set(value) { if (value != field) { field = value; tellRoom() } }
     private fun tellRoom() = call("setRoom", "$room")
+    /** In percent, and if the phone is charging */
+    var battery = 0 to false
+        set(value) { if (value != field) { field = value; tellBattery() } }
+    private fun tellBattery() { if (battery.first > 0) call("setBattery", "${battery.first},${battery.second}") }
     fun tellPhone() { val page = web ?: return; call("setPhone", Phone.describe(page.context).toString()) }
 
     /** What the page asks for */
@@ -123,6 +127,7 @@ object Page {
                 ready = true
                 tellPhone()
                 tellRoom()
+                tellBattery()
                 here?.let { call("setMode", "\"${it.mode}\",true") }
                 tellSong()
             }
