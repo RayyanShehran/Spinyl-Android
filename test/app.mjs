@@ -650,7 +650,9 @@ async function skipping() {
   // The vinyl and the needle keep clear of a long name
   const places = new Set();
   for (const title of ["It's Gettin' Better (Man!!)", "Harder, Better, Faster, Stronger and then a few more words", "505"]) {
-    await o.play("a", { title, id: "spotify:track:" + title.length }); await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99); await o.wait(2200);
+    await o.play("a", { title, id: "spotify:track:" + title.length }); await o.wait(2200);
+    // Its vinyl may only come out from behind it now
+    await o.page.waitForFunction(() => document.querySelector(".rec.now").getBoundingClientRect().bottom > document.querySelector(".cover.now").getBoundingClientRect().bottom + 100); await o.wait(900);
     const [low, name] = await o.ui(() => [Math.max(...[0, 0.5, 1].map((p) => __realVinyl.ui.getNeedle(p).y), document.querySelector(".rec.now").getBoundingClientRect().bottom), document.querySelector(".big > :last-child").getBoundingClientRect().top]);
     ok(`with its cover the vinyl keeps clear of "${title.slice(0, 12)}"`, low < name + 2, `${low} ${name}`);
     places.add(await o.ui(() => [".cover.now", ".rec.now"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.top, b.width].map(Math.round); }).join()));
