@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "800b6e9";
+  const VERSION = "02fbc6e";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2402,7 +2402,7 @@ function createPhoneUI(engine) {
         <button class=done>Start</button></div>
     </div>
     <div class="stage lyr">
-      <button class=vinyl aria-label="Size of the vinyl"></button><div class=words></div><p class=none></p>
+      <button class=vinyl aria-label="Size of the vinyl"></button><div class="words large"></div><div class=words></div><p class=none></p>
       <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
     </div>
     <div class="stage lock">
@@ -2493,6 +2493,7 @@ function createPhoneUI(engine) {
   const sizeOf = () => Math.max(PH_SMALLEST, Math.min(phLargest(inOne()), +settings.get("phone-clock-size") || PH_ZOOM[look("clock", 1)] || 1));
   jump("size", sizeOf());
   jump("one", +inOne());
+  jump("whole", +(look("lyrics", "edge") === "whole"));
   jump("vinyl", 0);
   jump("armed", 0);
   for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
@@ -2611,8 +2612,8 @@ function createPhoneUI(engine) {
     return {
       p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
-      // Beside the lyrics and over the list there is no room for the cover, so it goes out again
-      cover: phMix([-330 - 180, y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
+      // Beside the lyrics and over the list there is no room for the cover, so it goes out again. Sideways the edge is further away.
+      cover: phMix([phMix(-510, -470 - s, r), y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
     };
   }
 
@@ -2824,9 +2825,15 @@ function createPhoneUI(engine) {
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length || (onDisc && inUse().crate === c) ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
     }
     show(lyr, early(PH_EASE((r - 0.6) / 0.4), r > 0));
-    // The lyrics are larger beside the big vinyl. On the way to the other size they go, and come back at their next place.
-    const whole = value("whole"), there = running("whole") ? PH_EASE(Math.abs(2 * whole - 1) * 1.6 - 0.6).toFixed(3) : "";
-    if (lyr.classList.contains("edge") !== whole < 0.5) lyr.classList.toggle("edge", whole < 0.5), toLine();
+    // The lyrics are larger beside the big vinyl. On the way to the other size they go, and come back at their next place. The others are
+    // drawn as well, too faint to be seen: drawn only then, they stopped the vinyl for a moment.
+    const whole = value("whole"), there = running("whole") ? PH_EASE(Math.abs(2 * whole - 1) * 1.6 - 0.6).toFixed(3) : "1", edge = whole < 0.5;
+    if (lyr.classList.contains("edge") !== edge) lyr.classList.toggle("edge", edge);
+    words.boxes.forEach((box, i) => {
+      const seen = edge === !i ? String(Math.max(0.004, there)) : "0.004", rest = box !== words.box;
+      if (box.style.opacity !== seen) box.style.opacity = seen;
+      if (box.inert !== rest) box.inert = rest;
+    });
     for (const el of lyrText) if (el.style.opacity !== there) el.style.opacity = there;
   }
 
@@ -3396,13 +3403,14 @@ function createPhoneUI(engine) {
   }
 
   /* ---- lyrics ---- */
-  const words = { box: $(".words", lyr), none: $(".none", lyr), of: "", lines: [], at: -1, handsOff: 0 };
+  // Once in each size, so nothing has to be laid out and drawn on the way from one to the other
+  const words = { boxes: all(".words", lyr), get box() { return this.boxes[moves.whole.to]; }, none: $(".none", lyr), of: "", lines: [], at: -1, handsOff: 0 };
   async function readLyrics() {
     const uri = uriOf();
     if (words.of === uri && !words.failed) return;
     scroll = null;
     Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, failed: false });
-    words.box.replaceChildren();
+    for (const box of words.boxes) box.replaceChildren();
     words.none.textContent = "";
     const waiting = setTimeout(() => { if (words.of === uri) words.none.textContent = "Looking for the lyrics…"; }, 600);
     const found = await engine.getLyrics(uri);
@@ -3416,18 +3424,20 @@ function createPhoneUI(engine) {
     while (late && running("lyrics")) await new Promise((done) => setTimeout(done, 50));
     if (words.of !== uri) return;
     words.none.textContent = words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.";
-    words.box.append(...words.lines.map((l) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.dir = "auto";
-      b.textContent = l.text;
-      b.disabled = !words.synced;
-      b.addEventListener("click", () => { player.seek(l.at); words.handsOff = 0; follow(); });
-      return b;
-    }));
-    if (found?.by && words.lines.length) words.box.append(phEl(`<p>Lyrics from ${found.by}</p>`));
-    words.box.classList.toggle("plain", !words.synced);
-    words.box.scrollTop = 0;
+    for (const box of words.boxes) {
+      box.append(...words.lines.map((l) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dir = "auto";
+        b.textContent = l.text;
+        b.disabled = !words.synced;
+        b.addEventListener("click", () => { player.seek(l.at); words.handsOff = 0; follow(); });
+        return b;
+      }));
+      if (found?.by && words.lines.length) box.append(phEl(`<p>Lyrics from ${found.by}</p>`));
+      box.classList.toggle("plain", !words.synced);
+      box.scrollTop = 0;
+    }
     follow();
     if (late) words.box.animate([{ opacity: 0 }, { opacity: 1 }], 300);
   }
@@ -3437,13 +3447,15 @@ function createPhoneUI(engine) {
     let n = -1;
     while (n + 1 < words.lines.length && words.lines[n + 1].at <= at) n++;
     if (n === words.at && !words.handsOff) return;
-    const first = words.at < 0, lines = all("button", words.box);
-    if (n !== words.at) lines.forEach((b, i) => { b.classList.toggle("was", i < n); b.classList.toggle("now", i === n); });
+    const first = words.at < 0, lines = words.boxes.map((box) => all("button", box));
+    if (n !== words.at) for (const list of lines) list.forEach((b, i) => { b.classList.toggle("was", i < n); b.classList.toggle("now", i === n); });
     words.at = n;
     if (performance.now() < words.handsOff) return;
     words.handsOff = 0;
-    const line = lines[Math.max(0, n)], middle = lyr.classList.contains("edge") ? 143 : 180;
-    words.box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - middle, behavior: first ? "instant" : "smooth" });
+    words.boxes.forEach((box, i) => {
+      const line = lines[i][Math.max(0, n)];
+      box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - [143, 180][i], behavior: first || box !== words.box ? "instant" : "smooth" });
+    });
   }
   setInterval(() => { if (!document.hidden) follow(); }, 100);
   /* A finger on the button for the lyrics, or on the one that closes them, is time enough to draw what comes next */
@@ -3456,16 +3468,16 @@ function createPhoneUI(engine) {
   /* To the right line at once */
   function toLine() {
     Object.assign(words, { at: -2, handsOff: 0 });
-    words.box.classList.add("still");
+    for (const box of words.boxes) box.classList.add("still");
     follow();
-    setTimeout(() => words.box.classList.remove("still"), 100);
+    setTimeout(() => { for (const box of words.boxes) box.classList.remove("still"); }, 100);
   }
   // Scrolled by hand here, as a WebView doesn't do it for something that is turned. Synced lyrics go back to the song a while after.
   let scroll = null; // { id, y, at, speed, moved }
   const scrollY = (e) => (-e.clientX * Math.sign(value("way") || 1)) / Math.min(innerWidth / 360, innerHeight / 780);
   const scrollTo = (top) => { words.box.scrollTo({ top, behavior: "instant" }); words.handsOff = performance.now() + 4000; };
-  words.box.addEventListener("pointerdown", (e) => { if (e.isPrimary) scroll = { id: e.pointerId, y: scrollY(e), top: words.box.scrollTop, at: e.timeStamp, speed: 0, moved: false }; });
-  words.box.addEventListener("pointermove", (e) => {
+  for (const box of words.boxes) box.addEventListener("pointerdown", (e) => { if (e.isPrimary) scroll = { id: e.pointerId, y: scrollY(e), top: words.box.scrollTop, at: e.timeStamp, speed: 0, moved: false }; });
+  for (const box of words.boxes) box.addEventListener("pointermove", (e) => {
     const s = scroll;
     if (!s || e.pointerId !== s.id) return;
     const y = scrollY(e), by = s.y - y;
@@ -3481,7 +3493,7 @@ function createPhoneUI(engine) {
     Object.assign(s, { y, at: e.timeStamp });
     scrollTo(s.top);
   });
-  words.box.addEventListener("pointerup", (e) => {
+  for (const box of words.boxes) box.addEventListener("pointerup", (e) => {
     const s = scroll;
     if (!s || e.pointerId !== s.id) return;
     if (!s.moved) return void (scroll = null);
@@ -3501,7 +3513,7 @@ function createPhoneUI(engine) {
     };
     requestAnimationFrame(glide);
   });
-  words.box.addEventListener("pointercancel", (e) => { if (scroll?.id === e.pointerId) scroll = null; });
+  for (const box of words.boxes) box.addEventListener("pointercancel", (e) => { if (scroll?.id === e.pointerId) scroll = null; });
   function setLyrics(on) {
     if (on === lyricsOn) return;
     lyricsAre(on);
@@ -3513,8 +3525,7 @@ function createPhoneUI(engine) {
   for (const b of [$(".controls .words"), $(".close", lyr)]) b.addEventListener("pointerdown", getReady);
   $(".close", lyr).addEventListener("click", () => setLyrics(false));
   /* A tap on the vinyl: the big one at the edge, or the whole one with smaller lyrics. Another tap on the way turns around from there. */
-  const lyrText = [words.box, $(".none", lyr), $(".names", lyr)];
-  jump("whole", +(look("lyrics", "edge") === "whole"));
+  const lyrText = [$(".none", lyr), $(".names", lyr)];
   $(".vinyl", lyr).addEventListener("click", (e) => {
     if ((e.detail && !onRecord(e)) || !lyricsOn || running("lyrics")) return;
     const whole = 1 - moves.whole.to;

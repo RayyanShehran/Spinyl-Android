@@ -180,7 +180,7 @@ async function controls() {
   ok("and they are gone", !(await visible(o, ".lyr")) && (await visible(o, ".controls")));
   await o.page.click(".controls .words"); await o.wait(1300);
   const size = () => o.ui(() => document.querySelector(".rec.now").getBoundingClientRect().width), press = async () => o.page.mouse.click(...(await o.spot())), big = await size();
-  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
+  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
   await press(); await o.wait(1200); await shot(o, "lyrics-whole");
   ok("a tap on the vinyl beside the lyrics makes it smaller", (await size()) < big * 0.9 && (await inPlace()) && (await mode(o)).lyricsOn, `${big} ${await size()}`);
   await press(); await o.wait(300); await press(); await o.wait(1100);
@@ -188,7 +188,7 @@ async function controls() {
   await press(); await o.wait(1200);
   ok("and the next makes it big again", Math.abs((await size()) - big) < 1 && (await inPlace()), await size());
   await press(); await o.wait(1200);
-  await o.page.click(".lyr .words .now ~ button");
+  await o.page.click(".lyr .words:not([inert]) .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
   await finish(o, "controls");
 }
@@ -436,7 +436,7 @@ async function leaving() {
   await o.wait(1200);
   await shot(o, "settings");
   ok("Wi-Fi is chosen from the start", (await o.page.getAttribute("[data-key=search] [value=wifi]", "aria-pressed")) === "true");
-  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
+  const boxes = await o.ui(() => [...document.querySelectorAll(".options :is(h2, .set button, .credit, .token)")].filter((e) => e.offsetWidth).map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = (e.matches(".change") ? e.querySelector("svg") : r).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }));
   ok("the settings fit", boxes.every((b) => b[0] >= 19 && b[2] <= 345 && b[3] < 566) && boxes.every((a, i) => boxes.slice(i + 1).every((b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] + 1 || b[3] <= a[1] + 1)), JSON.stringify(boxes));
   await o.page.click("[data-key=search] [value=any]");
   await o.ui(() => Phone.back());

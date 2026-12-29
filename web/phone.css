@@ -197,7 +197,7 @@ svg .f { fill: currentColor; stroke: none; }
 /* ---- lyrics ---- */
 .lyr { color: var(--light); }
 .lyr .vinyl { position: absolute; left: 0; top: 0; width: 318px; height: 348px; }
-.lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); }
+.lyr .words { position: absolute; left: 400px; top: 0; width: 316px; height: 322px; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; mask-image: linear-gradient(transparent 4%, #000 24%, #000 78%, transparent 97%); will-change: opacity; }
 .lyr .words::before, .lyr .words::after { content: ""; display: block; height: 180px; }
 .lyr .words button { display: block; width: 100%; padding: 5px 0; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -.3px; text-wrap: balance; overflow-wrap: anywhere; text-align: start; opacity: .64; transition: opacity .3s; }
 .lyr .words.still button { transition: none; }
@@ -211,8 +211,8 @@ svg .f { fill: currentColor; stroke: none; }
 .lyr .close { position: absolute; right: 12px; top: 10px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; }
 .lyr .close::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: color-mix(in srgb, var(--light) 17%, transparent); }
 .lyr .credit { position: absolute; right: 24px; top: 322px; color: inherit; opacity: .8; padding: 8px 0; }
-.lyr.edge .words { left: 320px; width: 396px; height: 300px; }
-.lyr.edge .words button { padding: 8px 0; font-size: 27px; line-height: 34px; }
+.lyr .words.large { left: 320px; width: 396px; height: 300px; }
+.lyr .words.large button { padding: 8px 0; font-size: 27px; line-height: 34px; }
 .lyr.edge .names { left: 320px; width: 436px; }
 .lyr.edge .album { width: 250px; }
 .lyr.edge .none { left: 320px; top: 126px; width: 400px; font-size: 24px; line-height: 34px; }
