@@ -806,7 +806,25 @@ async function many() {
   ok("and the main screen has nothing left of them", await o.ui(() => [...document.querySelectorAll(".deck")].every((c) => c.style.visibility === "hidden") && +document.querySelector(".main").style.opacity === 1));
   await finish(o, "many");
 }
-const parts = { many, remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* Made-up vinyls: the first picture of each that is seen looks like the finished one */
+async function drafts() {
+  const o = await open();
+  await o.play("a"); await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity === 1);
+  await o.page.click(".choose");
+  const far = await o.ui(async () => {
+    const first = new Map(), done = new Map(), read = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    for (const end = performance.now() + 25000; performance.now() < end && done.size < 4; await new Promise((f) => setTimeout(f, 15)))
+      for (const { made, disc, rough } of __realVinyl.ui.getDiscs()) {
+        if (disc && rough && !first.has(made)) first.set(made, read(disc));
+        if (disc && !rough && !done.has(made)) done.set(made, read(disc));
+      }
+    return [...first].filter(([made]) => done.has(made)).map(([made, a]) => { const b = done.get(made); let off = a.length === b.length ? 0 : 1e9; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 16) off++; return [made, (100 * off) / a.length]; });
+  });
+  ok("the first pictures come before the finished ones", far.length >= 4, JSON.stringify(far));
+  ok("and look like them", far.every(([, off]) => off < 0.5), JSON.stringify(far));
+  await finish(o, "drafts");
+}
+const parts = { drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

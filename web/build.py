@@ -117,8 +117,27 @@ js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n   
 # The crates have made the picture of a design already when it is chosen, so it isn't made once more
 js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
 js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
-# The small ones are seen as large as the others until those are there
-js = swap(js, 'press(cover, made, seed, 144)', 'press(cover, made, seed, 480)')
+# The first pictures of the crate are drafts: as large as the finished ones, with the same grooves, flakes and drops, but the colors of a
+# swirl or a cloud, which take most of the time, are only worked out for every other pixel in each direction. They come as they are, not
+# as text. A smaller one, as on the desktop, would have wider grooves and other flakes, and look wrong enlarged.
+js = swap(js, 'press(cover, made, seed, 144)', 'press(cover, made, seed, FULL, true)')
+js = swap(js, 'function press(cover, made, seed, size = FULL) {', 'function press(cover, made, seed, size = FULL, draft = false) {')
+js = swap(js, 'presser.postMessage({ cover, design, color: +color || 0, seed, size }, [port2]);', 'presser.postMessage({ cover, design, color: +color || 0, seed, size, draft }, [port2]);')
+js = swap(js, 'onmessage=async({data:{cover,design,color,seed,size},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size);', 'onmessage=async({data:{cover,design,color,seed,size,draft},ports:[to]})=>{try{const c=pressCover(cover,readCover(cover),design,color,seed,size,draft);if(draft){const p=c.transferToImageBitmap();return to.postMessage(p,[p])}')
+js = swap(js, 'function pressCover(cover, look, design, color, seed, size) {', 'function pressCover(cover, look, design, color, seed, size, draft = false) {')
+swirl = js[js.index('        // Swirls that are dragged round and outwards by the press\n'):js.index('      }\n      if (paint) {\n')]
+js = swap(js, '    const pale = light(base) > 150;\n', '    const pale = light(base) > 150;\n    const swirl = (dx, dy, r) => {\n        let p0, p1, p2;\n' + swirl + '''        return [p0, p1, p2];
+    };
+    const between = draft && (marbled || paint) && (() => {
+      const n = (size >> 1) + 2, map = new Float32Array(3 * n * n), of = marbled ? swirl : paint;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const dx = (2 * i + 0.5 - R) / R, dy = (2 * j + 0.5 - R) / R, r = Math.hypot(dx, dy); if (r > 0.32 && r < 1.02) map.set(of(dx, dy, r), 3 * (j * n + i)); }
+      return (i, j) => { const a = 3 * ((j >> 1) * n + (i >> 1)), b = a + 3 * (i & 1), c = 3 * n * (j & 1); return [0, 1, 2].map(k => (map[a + k] + map[b + k] + map[a + c + k] + map[b + c + k]) / 4); };
+    })();
+''')
+js = swap(js, '      if (marbled) {\n', '      if (marbled && between) [p0, p1, p2] = between(i, j);\n      else if (marbled) {\n')
+js = swap(js, 'const [m, n, bright] = paint(dx, dy, r);', 'const [m, n, bright] = between ? between(i, j) : paint(dx, dy, r);')
+# Written like this, Chrome's compiler makes glitter and galaxy three times as fast
+js = swap(js, 'const f = spark && spark[', 'const f = !spark ? 0 : spark[')
 # A phone has more cores than one worker uses, so several vinyls are made up at once
 js = swap(js, 'let presser = null, pressing = 0, pressed = 0;', 'const pressers = [], HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); let pressing = 0, pressed = 0;')
 js = swap(js, 'presser ||= new Worker(', 'let presser = pressers.reduce((a, b) => (a && a.jobs <= b.jobs ? a : b), null);\n    if (!presser || (presser.jobs && pressers.length < HANDS)) pressers.push(presser = Object.assign(new Worker(')

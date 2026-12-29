@@ -35,6 +35,7 @@ abstract class HostActivity : ComponentActivity() {
     }
     override fun onStart() {
         super.onStart()
+        Player.seen(this, true)
         Page.attach(this, fresh)
         fresh = false
     }
@@ -44,6 +45,7 @@ abstract class HostActivity : ComponentActivity() {
         Page.tellSong()
     }
     override fun onStop() {
+        Player.seen(this, false)
         sensor.disable()
         super.onStop()
     }

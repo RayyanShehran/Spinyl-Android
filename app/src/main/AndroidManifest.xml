@@ -44,6 +44,10 @@
             android:taskAffinity="dev.spinyl.mobile.lock"
             android:theme="@style/Lock" />
 
+        <receiver android:name=".Updated" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+
         <!-- Android only tells what is playing to apps with notification access. The filter keeps the notifications themselves out. -->
         <service
             android:name=".NowPlaying"

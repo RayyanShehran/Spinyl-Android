@@ -208,7 +208,7 @@ class LockActivity : HostActivity() {
         var open: LockActivity? = null
             private set
         /** Only while it is the lock screen */
-        val shown get() = open?.takeIf { it.mode == "lock" }
+        val shown get() = open?.takeIf { it.mode == "lock" && !it.isFinishing }
         var swiped = false // away, and the phone wasn't unlocked since
     }
 }

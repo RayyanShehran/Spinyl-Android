@@ -645,15 +645,16 @@ function createPhoneUI(engine) {
     });
     return (looks = { size, shadow, sheen, pad });
   }
-  /* A picture cut to the circle, as large as it is on the screen */
-  async function discOf(url, size = across()) {
-    const img = Object.assign(new Image(), { src: url });
-    await img.decode();
+  /* A picture, or the address of one, cut to the circle, as large as it is on the screen */
+  async function discOf(from, size = across()) {
+    const img = typeof from === "string" ? Object.assign(new Image(), { src: from }) : from;
+    await img.decode?.();
     const c = document.createElement("canvas"), x = c.getContext("2d");
     c.width = c.height = Math.max(1, size); // an empty canvas can't be drawn
     x.imageSmoothingQuality = "high";
     x.beginPath(); x.arc(size / 2, size / 2, size / 2, 0, 7); x.clip();
     x.drawImage(img, 0, 0, size, size);
+    img.close?.();
     return c;
   }
   function drawOthers({ h = 0 }) {
@@ -699,11 +700,7 @@ function createPhoneUI(engine) {
         if (k.disc) {
           pen.globalAlpha = seen * there;
           pen.rotate(angle);
-          // A small one is cut out here again: enlarged, its own edge would be jagged
-          const more = k.rough ? 1 : 0;
-          if (more) { pen.save(); pen.imageSmoothingQuality = "high"; pen.beginPath(); pen.arc(0, 0, half, 0, 7); pen.clip(); }
-          pen.drawImage(k.disc, -half - 3 * more, -half - 3 * more, size + 6 * more, size + 6 * more);
-          if (more) pen.restore();
+          pen.drawImage(k.disc, -half, -half, size, size);
           pen.rotate(-angle);
           pen.drawImage(sheen, -half, -half);
         }
@@ -1619,37 +1616,35 @@ function createPhoneUI(engine) {
   }
   let loading = 0, wanted = null; // tapped before its picture was there
   const HANDS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 2)); // how many are made up at once, as in web/build.py
-  const SMALL = 480; // px, as designed.small makes them
   const FAR = 6; // the pictures of those further away are given back
   /* The ones on the screen get their pictures first, then those at the front of the other crate and the next ones */
   function loadNear() {
     const c = moves.crate.to < 0.5 ? 0 : 1, near = (c, steps) => steps.map((n) => frontOf(c, n)); // it can be between the two under a finger
-    for (const k of kinds) if (k.disc && !k.rough && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
-      const small = k.made && k.small?.of === k.made ? k.small.disc : null; // only made-up ones have one
-      if (k.disc !== small) k.disc.width = 0;
-      Object.assign(k, { disc: small, rough: !!small, old: !!k.made });
+    for (const k of kinds) if (k.disc && Math.abs(turnTo(k) - Math.round(moves["pick" + k.crate].to)) > FAR) {
+      k.disc.width = 0;
+      Object.assign(k, { disc: null, rough: false, old: !!k.made });
     }
     const start = (k, quick, then) => { k.busy = true; press(k, quick).then(() => { k.busy = false; then?.(); loadNear(); }); };
     // Real ones only have to be opened, so the first of them don't wait for each other or for the made-up ones, which take longer
     for (const k of near(0, [0, 1, 2, 3])) if (k && !k.made && !k.disc && !k.failed && !k.busy) start(k);
-    // A made-up one takes a phone about half a second. As small pictures all of them are there at once, and then come the sharp ones.
-    // Only the one in front gets sharp before that, as it is the one that is looked at.
+    // Made-up ones take a phone a while, so all of them come as drafts first, those next to the one in front before the others. A draft
+    // looks like the finished one, see web/build.py, so nobody sees the change.
     const distance = (k) => Math.abs(turnTo(k) - moves["pick" + k.crate].to);
     while (loading < HANDS) {
-      const small = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
+      const drafts = kinds.filter((k) => k.made && k.old && !k.rough && !k.failed && !k.busy).sort((a, b) => distance(a) - distance(b));
       const sharp = [...near(c, [0, 1, 2, 3]), ...near(1 - c, [0, 1, 2, 3]), ...near(c, [-1, 4, 5, -2])].filter((k) => k && (!k.disc || k.old) && !k.failed && !k.busy);
-      const first = sharp.find((k) => k.made && k.rough && distance(k) < 0.5 && k.crate === c), k = first || small[0] || sharp[0];
+      const k = drafts[0] || sharp[0];
       if (!k) return;
       loading++;
-      start(k, !first && k === small[0], () => { loading--; });
+      start(k, k === drafts[0], () => { loading--; });
     }
   }
   async function press(k, quick) {
     try {
-      const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url, quick ? SMALL : undefined);
+      const look = k.made, url = quick ? await designed.small(look) : k.url || await k.press(), disc = await discOf(url);
       if (look === k.made) { // not in another color meanwhile
         if (!k.disc) k.since = performance.now();
-        Object.assign(k, quick ? { disc, rough: true, small: { of: look, disc } } : { url, disc, old: false, rough: false });
+        Object.assign(k, quick ? { disc, rough: true } : { url, disc, old: false, rough: false });
         draw();
         if (wanted === k && sheet === "list" && frontOf(moves.crate.to < 0.5 ? 0 : 1) === k) useKind(k);
       }
@@ -1725,7 +1720,7 @@ function createPhoneUI(engine) {
     if (!k) return;
     if (isWorn(k) || !k.use) return closeAll();
     if (!k.disc || (k.old && !k.rough)) return void (wanted = k); // still being made
-    // A small one is on until the engine has made the sharp one
+    // A draft is on until the engine has made the finished one
     wanted = null;
     // From here on it is the record itself, so it goes under the arm and the cover like any other
     before.width = before.height = k.disc.width;
@@ -2077,6 +2072,6 @@ function createPhoneUI(engine) {
       const [x, y] = [box[0] + ((pivot[0] - Math.sin(a) * L) / 100) * box[2], box[1] + ((pivot[1] + Math.cos(a) * L) / 100) * box[2]];
       return { x: innerWidth / 2 + scale * (x * Math.cos(t) - y * Math.sin(t)), y: innerHeight / 2 + scale * (x * Math.sin(t) + y * Math.cos(t)) };
     },
-    getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }), getCrates: () => kinds.map(({ made, disc, rough }) => ({ made: !!made, there: !!disc, sharp: !!disc && !rough })),
+    getPose: pose, getMode: () => ({ mode, type, sheet, lyricsOn }), getCrates: () => kinds.map(({ made, disc, rough }) => ({ made: !!made, there: !!disc, sharp: !!disc && !rough })), getDiscs: () => kinds.filter((k) => k.made).map(({ made, disc, rough }) => ({ made, disc, rough })),
   };
 }
