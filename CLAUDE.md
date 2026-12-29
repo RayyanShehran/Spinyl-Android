@@ -35,7 +35,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Real vinyls in a color that suits the cover first, plain black last. An album with only a black one gets a made-up one, and the black one stays in the crate. Made-up ones have their own crate.
 - New albums are looked up on Wi-Fi only, unless changed in Settings.
 - Lock screen: three looks, a tap goes around them, and it stays on the last one. The tonearm plays and skips, so there are no buttons. A swipe up or back shows the phone's own lock screen at once, without asking for the PIN.
-- Unlocking with a finger or a face goes straight through to what was open, on any Android phone.
+- Unlocking with a finger or a face goes straight through to what was open, on any Android phone. It should feel as without Spinyl: the lock screen comes out of the dark, and is gone before it is seen if the phone is unlocked already.
 - Notifications are the phone's own. Spinyl doesn't read or draw them.
 - One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
 - Only a tap on the vinyl or its cover changes the view. Lyrics turn the page sideways.

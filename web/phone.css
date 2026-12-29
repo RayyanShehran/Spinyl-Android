@@ -236,6 +236,7 @@ svg .f { fill: currentColor; stroke: none; }
 .song .title { margin: 0 24px; font-size: var(--size, 20px); }
 .song .bar { position: absolute; top: 70px; }
 .side .song { text-align: left; }
+.side .centered, .side .beside[data-type="1"] { text-align: center; }
 .lock .artist { margin: 4px 24px 0; }
 .side .song .artist { margin: 4px 0 0; }
 .name .artist { margin-top: 2px; }
@@ -251,7 +252,7 @@ svg .f { fill: currentColor; stroke: none; }
 .side .around, .lock:not(.side) .beside { display: none; }
 .lock .beside { padding: 12px 0; line-height: 16px; transition: opacity .3s; }
 .side .beside { left: 546px; top: 318px; }
-.side .beside[data-type="1"] { left: 560px; }
+.side .beside[data-type="1"] { left: 554px; width: 200px; }
 .side .beside[data-type="2"] { left: 410px; width: 330px; text-align: center; }
 
 .toast { position: absolute; left: 50%; top: 30px; width: max-content; max-width: 332px; padding: 12px 18px; border-radius: 16px; background: #2c2c2e; font-size: 13px; line-height: 18px; transform: translate(-50%, -20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }

@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "acf1c43";
+  const VERSION = "a33e2fd";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -2155,10 +2155,11 @@ function phLock(up, i, z, one) {
   L.away = [-side - 60, middle(side), side];
   if (i === 0) {
     const wide = Math.max(110, width * z), x = 66 + wide, s = Math.min(312, 520 - x);
-    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200] });
+    Object.assign(L, { record: [(x + 520 - s) / 2, middle(s) + 8, s], clock: [36, middle(tall), wide, z], song: [546, 144, 20, 200, 0] });
   } else if (i === 1) {
-    const x = 560, s = (x - 95.2) / 1.66, y = middle(tall + 78);
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, Math.max(110, width * z), z], song: [x, y + tall + 12, 19, 176] });
+    // A column of its own: the clock, the name and the line are centered on each other
+    const x = 554, s = (560 - 95.2) / 1.66, y = middle(tall + 78);
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, 200, z], song: [x, y + tall + 12, 19, 176, 1] });
   } else {
     const y = middle(tall + 48);
     Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
@@ -2413,7 +2414,7 @@ function createPhoneUI(engine) {
     </div>
     <div class="stage lock">
       <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day></div>
-      ${[0, 1].map(() => "<div class=song><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>").join("")}
+      ${["", " centered"].map((c) => `<div class="song${c}"><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>`).join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
       <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
       ${phAround("lock")}<a class="credit beside">Data provided by Discogs</a>
@@ -2908,12 +2909,28 @@ function createPhoneUI(engine) {
   }
   function putSong(el, at, op) {
     if (op <= 0.004) return show(el, 0);
-    const [x, y, size, bar] = up ? [0, at[0], 20, at[1]] : at;
+    const [x, y, size, bar, middle] = up ? [0, at[0], 20, at[1], 1] : at; // middle: 0 at the left, 1 centered
     put(el, x, y, up ? 360 : 200, op);
     el.style.setProperty("--size", `${size}px`);
     const line = $(".bar", el);
     line.style.width = `${bar}px`;
-    line.style.left = up ? `${(360 - bar) / 2}px` : 0;
+    line.style.left = `${(((up ? 360 : 200) - bar) / 2) * middle}px`;
+    // On its way from one to the other: the text is centered in one of them only
+    const by = up ? 0 : middle - +(el === songs[1]);
+    for (const text of [$(".title", el), $(".artist", el)]) {
+      const shift = by && ((200 - textWidth(text, size)) / 2) * by;
+      text.style.transform = shift ? `translateX(${shift.toFixed(2)}px)` : "";
+    }
+  }
+  const widths = new WeakMap();
+  function textWidth(el, size) {
+    const text = el.dataset.text, seen = widths.get(el), own = el.matches(".title") ? size : 1;
+    if (seen?.text === text) return Math.min(200, seen.wide * own);
+    const range = document.createRange(), scale = lock.getBoundingClientRect().width / lock.offsetWidth;
+    range.selectNodeContents(el.lastElementChild);
+    const wide = Math.max(0, ...[...range.getClientRects()].map((r) => r.width)) / scale / own;
+    widths.set(el, { text, wide });
+    return Math.min(200, wide * own);
   }
   // How clearly the clock is seen while it goes and comes back
   const faceSeen = (k, e) => (type.faceKept ? phMix(type.faceKept, 1, e) : k < 0.5 ? (type.face ?? 1) * (1 - PH_EASE(k / 0.3)) : PH_EASE((k - 0.68) / 0.32));

@@ -232,6 +232,25 @@ async function lock(viewport, name) {
     });
     ok(`${name}: clock ${z} in ${lines}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
+  // Clock, date, name, line and link in one column, where they are under each other
+  while ((await mode(o)).type.to !== 1) await o.tap(), await o.wait(1100);
+  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar", ...(innerWidth > innerHeight ? [".beside"] : [])].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
+  const column = await middles();
+  ok(`${name}: the clock and the name are centered on each other`, Math.max(...column) - Math.min(...column) < 1.5, column.map(Math.round).join());
+  if (name === "sideways") {
+    // On the way from the first type the name doesn't jump
+    while ((await mode(o)).type.to !== 0) await o.tap(), await o.wait(1100);
+    const jump = await o.ui(() => new Promise((done) => {
+      const at = () => { const e = [...document.querySelectorAll(".lock .song")].find((s) => s.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && +s.style.opacity > 0.9); if (!e) return null; const r = document.createRange(); r.selectNodeContents(e.querySelector(".title").lastElementChild); return r.getBoundingClientRect().left; };
+      window.lefts = [at()];
+      const tick = () => { const x = at(); x !== null && lefts.push(x); lefts.length < 400 ? requestAnimationFrame(tick) : 0; };
+      requestAnimationFrame(tick);
+      done();
+    }));
+    await o.tap(); await o.wait(1100);
+    const lefts = await o.ui(() => { const l = lefts; lefts = Array(999); return l; });
+    ok(`${name}: the name glides from one place to the other`, new Set(lefts.map(Math.round)).size > 3 && lefts.every((x, i) => !i || Math.abs(x - lefts[i - 1]) < 12), lefts.map(Math.round).join());
+  }
   const on = (await mode(o)).type.to, icon = await (await o.page.$(".lock .enter")).boundingBox();
   await o.page.mouse.click(icon.x + 3, icon.y + 3); await o.wait(300);
   ok(`${name}: the icon opens Spinyl and leaves the screen as it is`, !!(await last(o, "spinyl")) && (await mode(o)).type.to === on && icon.width >= 48 && icon.height >= 48, JSON.stringify(icon));
@@ -242,7 +261,7 @@ async function lock(viewport, name) {
   await o.page.mouse.up();
   await o.ui(() => Phone.setMode("app", false)); await o.wait(300);
   ok(`${name}: the app is there after it`, await o.ui(() => getComputedStyle(document.querySelector("#ph")).opacity === "1" && !document.querySelector("#ph").style.translate));
-  ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === 0);
+  ok(`${name}: the swipe isn't a tap`, (await mode(o)).type.to === on);
   await finish(o, name);
 }
 async function slow() {
