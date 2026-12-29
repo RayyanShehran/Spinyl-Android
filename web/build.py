@@ -176,6 +176,14 @@ js = swap(js, '// The other records of an album, once someone wants to see them'
 js = swap(js, 'getRecords: () => (fill(), {', 'findBlack, isSaved: async id => !!(await noted(keptAs(id)))?.n, getRecords: () => (fill(), {')
 js = swap(js, 'name: (o.name || (o.dark ? "Black" : "Other pressing")) +', 'name: (o.dark && !/black/i.test(o.name || "") ? ["Black", o.name].filter(Boolean).join(", ") : o.name || "Other pressing") +')
 js = swap(js, 'searching: filling > 0 || (!!song && searches.has(song.id)) }),', 'searching: filling > 0 || (!!song && (searches.has(song.id) || blackOf === song.id)), none: !!song && noReal.has(song.id) }),')
+# While the phone sleeps no timer runs. A photo from Discogs that became too old meanwhile goes before anything is seen, and is loaded again.
+js = swap(js, 'SIX_HOURS = 6 * 3600e3;', 'SIX_HOURS = 6 * 3600e3 - 120e3; // the timer that looks for old ones comes once a minute')
+js = swap(js, 'onShown: () => { wake(); update(!song); },', '''onShown: () => { wake(); update(!song); },
+    takeOffOld: () => {
+      for (const o of choices) if (o.url && age(o) >= SIX_HOURS) expire(o);
+      if (!onDisc || age(onDisc) < SIX_HOURS) return false;
+      takeOff(); text(); update(true); return true;
+    },''')
 js = js.replace('@VERSION@', hashlib.sha256(js.encode()).hexdigest()[:7])
 
 files = {'spinyl.js': js.encode()}

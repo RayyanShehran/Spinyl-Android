@@ -25,7 +25,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 ## Rules
 
 - Never edit `engine/`. Change it in the desktop repo, or for the phone only with a `swap()` in `web/build.py`.
-- Discogs photos: not commercial, not shown once six hours old, always with the "Data provided by Discogs" link.
+- Discogs photos: not commercial, not shown once six hours old, also right after the phone slept (`takeOffOld`), always with the "Data provided by Discogs" link. Requests name the app and its version (`Page.kt`), and their "not affiliated" notice stays in Settings.
 - Keep the service's name `NowPlaying`, the id `dev.spinyl.mobile`, the signing key and the stored names that start with `real-vinyl`. Otherwise people lose their access, updates or settings.
 - No keys, tokens, real covers, record photos or lyrics in the repo.
 

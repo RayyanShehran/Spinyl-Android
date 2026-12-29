@@ -74,7 +74,7 @@ function phLock(up, i, z, one) {
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
 const PH_LESS = 0.94; // the size of the cover and its vinyl when the name under them takes more than one line
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 566, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [56, 94, 248], under: [62, 243, 236], list: [14, 304, 332], settings: [-58, 606, 392], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -253,6 +253,7 @@ const phEl = (html) => {
   return box.firstElementChild;
 };
 /* The link to Discogs along the edge of the vinyl. It stands still while that turns. The wide line under it is for the finger. */
+const PH_NOTICE = "This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC."; // Discogs asks for these words
 const phAround = (name) => `<a class="credit around" aria-label="Data provided by Discogs"><svg width=360 height=780><path id=around-${name} /><text><textPath href="#around-${name}" startOffset="50%">Data provided by Discogs</textPath></text></svg></a>`;
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
@@ -296,7 +297,7 @@ function createPhoneUI(engine) {
         <div class=set>Tonearm<div data-key=arm><button value=silver>Silver</button><button value=graphite>Graphite</button></div></div>
         <div class=set>Look for new vinyls on<div data-key=search><button value=wifi>Wi-Fi</button><button value=any>Any network</button></div></div>
         <div class=set>Clock and text<div class=tints data-key=tint><button value=auto aria-label="Matches the album">A</button>${Object.entries(PH_TINTS).map(([name, rgb]) => `<button value=${name} aria-label="${name[0].toUpperCase() + name.slice(1)}" style="--tone:rgb(${rgb.join()})"></button>`).join("")}</div></div>
-        <a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
+        <p class=small>${PH_NOTICE}</p><a class=credit>Data provided by Discogs</a><button class=token></button><button class=close aria-label=Close>${phIcon("close", 26)}</button>
       </div>
       <div class="page clock" role=dialog aria-label="Clock on the lock screen"><i class=ring></i>
         <button class=frame><svg class=face></svg><span class=day></span></button><button class=turn aria-label="Clock in one line or two"><svg viewBox="0 0 24 24" width=13 height=13></svg></button><button class=pull aria-label="Size of the clock"><svg viewBox="0 0 24 24" width=13 height=13><path d="M9 4H4v5M15 20h5v-5M4.500 4.500l15 15"/></svg></button>
@@ -306,7 +307,7 @@ function createPhoneUI(engine) {
         <p>Most record photos come from Discogs, which needs a free token. Open its settings, choose <b>Generate new token</b>, copy it and paste it here. It stays on this phone and goes only to Discogs.</p>
         <button type=button class=site>Open Discogs settings ${phIcon("out", 16)}</button>
         <input type=password autocomplete=off autocapitalize=off spellcheck=false placeholder="Paste the token" aria-label="Discogs token"><button class=save>Save</button>
-        <p class=small>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.</p><button type=button class=close aria-label=Close>${phIcon("close", 26)}</button></form>
+        <p class=small>${PH_NOTICE}</p><a class=credit>Data provided by Discogs</a><button type=button class=close aria-label=Close>${phIcon("close", 26)}</button></form>
       <div class=setup><h1>Spinyl</h1><p>The real record of the album you play, spinning with the music.</p>
         <div class=step data-step=listener><b>See what Spotify plays</b><span>Turn on notification access for Spinyl. Android only tells apps with that access what is playing. Spinyl reads nothing else from your notifications.</span><button>Turn on</button><button class=blocked>It's greyed out</button></div>
         <div class=step data-step=overlay><b>Show the lock screen</b><span>Let Spinyl appear on top of other apps, so it can open when the screen turns off.</span><button>Turn on</button></div>
@@ -2033,10 +2034,11 @@ function createPhoneUI(engine) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     drawClock();
+    const old = engine.takeOffOld(); // before the movements end, so its vinyl is gone at once
     arrive();
     const state = engine.getState();
     // Without a connection meanwhile, for example with the screen off
-    if (song && state.onDisc === "none" && !state.searching) engine.onSwitch(true);
+    if (song && !old && state.onDisc === "none" && !state.searching) engine.onSwitch(true);
     else engine.onShown();
     draw();
   });
