@@ -18,6 +18,19 @@ You need Android 12 or later and the Spotify app.
 
 You can also [build it yourself](#build).
 
+### If Play Protect blocks it
+
+In some countries Google Play Protect blocks every app from outside the Play Store that asks for notification access, with the message "App blocked to protect your device". Spinyl needs that access to see what Spotify plays.
+
+To install it anyway:
+
+1. Check that the APK is from this repo's [releases](https://github.com/RayyanShehran/Spinyl-Android/releases).
+2. Open the Play Store, tap your profile picture, then **Play Protect** and **Settings** (the gear), and turn off **Scan apps with Play Protect**.
+3. Install Spinyl.
+4. Turn **Scan apps with Play Protect** back on right away. It protects you from harmful apps.
+
+An update may need the same steps. More about the block is on [Google's page](https://developers.google.com/android/play-protect/warning-dev-guidance).
+
 ### Setup
 
 Spinyl asks for three things when you first open it:
@@ -73,6 +86,7 @@ Open **Settings** and tap the clock next to **Clock on the lock screen**.
 | It says nothing is playing | Check that Spinyl still has notification access, then play something in Spotify |
 | Many albums get a made-up record | Add a Discogs token. New albums are also only looked up on Wi-Fi, unless you choose **Any network** in the settings. Another phone's hotspot usually counts as mobile data |
 | It shows the wrong record | Tap **Vinyl** and pick another one, or use your own photo |
+| Play Protect blocks the install | See [If Play Protect blocks it](#if-play-protect-blocks-it) |
 | The new APK won't install | The Spinyl on your phone was probably signed with another key, as test versions from before 0.1 and ones you build yourself are. Remove the old app first. Its settings and saved records go with it |
 
 ## Build
