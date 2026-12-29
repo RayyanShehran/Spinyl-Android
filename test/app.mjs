@@ -209,6 +209,12 @@ async function lock(viewport, name) {
   await o.play("a");
   await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
   await o.wait(3500);
+  const charge = () => o.ui(() => { const e = document.querySelector(".lock .charge"); return !e.checkVisibility() ? "" : e.textContent + e.querySelector(".left").getAttribute("stroke-dasharray") + e.ariaLabel; });
+  ok(`${name}: no battery before Android has told of it`, (await charge()) === "", await charge());
+  await o.ui(() => Phone.setBattery(78, false));
+  ok(`${name}: the battery is beside the date`, (await charge()) === "78%78 100Battery 78%", await charge());
+  await o.ui(() => Phone.setBattery(100, true)); // the widest
+  ok(`${name}: and shows that it charges`, (await charge()).endsWith("charging"), await charge());
   const types = [];
   for (let i = 0; i < 3; i++) { types.push((await mode(o)).type.to); await o.tap(); await o.wait(1100); }
   ok(`${name}: taps go 1, 2, 3 and around`, types.join() === "0,1,2" && (await mode(o)).type.to === 0, types.join());
@@ -234,7 +240,7 @@ async function lock(viewport, name) {
   }
   // Clock, date, name, line and link in one column, where they are under each other
   while ((await mode(o)).type.to !== 1) await o.tap(), await o.wait(1100);
-  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar", ...(innerWidth > innerHeight ? [".beside"] : [])].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
+  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar", ...(innerWidth > innerHeight ? [".beside"] : [])].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(s === ".day" ? e : e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
   const column = await middles();
   ok(`${name}: the clock and the name are centered on each other`, Math.max(...column) - Math.min(...column) < 1.5, column.map(Math.round).join());
   if (name === "sideways") {

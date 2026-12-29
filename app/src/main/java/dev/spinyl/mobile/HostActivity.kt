@@ -1,6 +1,11 @@
 package dev.spinyl.mobile
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.view.OrientationEventListener
 import android.view.WindowInsets
@@ -36,6 +41,7 @@ abstract class HostActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Player.seen(this, true)
+        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::readBattery) // Android keeps the last one
         Page.attach(this, fresh)
         fresh = false
     }
@@ -46,12 +52,20 @@ abstract class HostActivity : ComponentActivity() {
     }
     override fun onStop() {
         Player.seen(this, false)
+        unregisterReceiver(battery)
         sensor.disable()
         super.onStop()
     }
     override fun onDestroy() {
         Page.detach(this)
         super.onDestroy()
+    }
+
+    private val battery = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = readBattery(intent) }
+    private fun readBattery(now: Intent) {
+        val level = now.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / now.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val status = now.getIntExtra(BatteryManager.EXTRA_STATUS, 0)
+        Page.battery = level to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
     }
 
     private var chosen: ValueCallback<Array<Uri>>? = null

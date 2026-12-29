@@ -38,7 +38,7 @@ class LockActivity : HostActivity() {
         open = this
         swiped = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) for (way in intArrayOf(OVERRIDE_TRANSITION_OPEN, OVERRIDE_TRANSITION_CLOSE)) overrideActivityTransition(way, 0, 0)
-        if (mode == "app") settle() else window.insetsController?.hide(WindowInsets.Type.navigationBars())
+        if (mode == "app") settle() else window.insetsController?.hide(WindowInsets.Type.systemBars())
         registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }, RECEIVER_NOT_EXPORTED)
         if (mode == "lock") screenOff()
     }
@@ -194,10 +194,11 @@ class LockActivity : HostActivity() {
         close()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
-    // The bar at the bottom is hidden, as Android would take the swipe up for its own gesture. The status bar has the notifications.
+    // Only the background is behind the clock. The phone brings its status bar back for a moment when it is swiped down. The bar at the
+    // bottom is hidden too, as Android would take the swipe up for its own gesture.
     override fun setScreen(want: JSONObject) {
         super.setScreen(want)
-        if (mode == "lock") window.insetsController?.hide(WindowInsets.Type.navigationBars())
+        if (mode == "lock") window.insetsController?.hide(WindowInsets.Type.systemBars())
     }
     override fun leave(then: (HostActivity) -> Unit) = if (mode == "app") then(this) else unlock { then(this) }
     /** Like the swipe up */
