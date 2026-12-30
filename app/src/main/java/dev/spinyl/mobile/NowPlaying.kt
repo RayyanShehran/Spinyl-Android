@@ -50,21 +50,25 @@ class NowPlaying : NotificationListenerService() {
         private var connected = false
         private val main = Handler(Looper.getMainLooper())
         private var waiting: Runnable? = null
+        private var due = 0L
 
         /**
          * Without this connection Android puts Spinyl to sleep a moment after it was left, and then its lock screen stays away until the app is
          * opened again. If it doesn't come back by itself, it is ended and asked for again: asking alone does nothing while Android believes it is there.
          */
-        fun renewSoon(context: Context) {
+        fun renewSoon(context: Context, wait: Long = 8000) {
             val app = context.applicationContext
-            if (connected || waiting != null) return
+            if (connected) return
+            waiting?.let { if (SystemClock.uptimeMillis() + wait >= due) return else main.removeCallbacks(it) }
+            due = SystemClock.uptimeMillis() + wait
             waiting = Runnable {
                 waiting = null
                 if (connected || !Phone.hasAccess(app)) return@Runnable
                 val self = ComponentName(app, NowPlaying::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) requestUnbind(self)
                 requestRebind(self)
-            }.also { main.postDelayed(it, 8000) }
+                renewSoon(app, maxOf(120_000, minOf(wait * 2, 3_600_000))) // connecting can take a minute, so not sooner
+            }.also { main.postDelayed(it, wait) }
         }
     }
 }
@@ -103,16 +107,28 @@ object Player {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> { look(); screenOff() }
+                Intent.ACTION_SCREEN_OFF -> { askSpotify(); look(); screenOff() }
                 Intent.ACTION_SCREEN_ON -> {
+                    askSpotify()
                     look()
-                    // It should have opened when the screen went off, but Spotify's song wasn't known then
-                    if (playing && LockActivity.shown == null && !LockActivity.swiped && app.getSystemService(KeyguardManager::class.java).isDeviceLocked) open()
+                    openLate()
                 }
                 Intent.ACTION_USER_PRESENT -> LockActivity.swiped = false
             }
         }
     }
+
+    /** It should have opened when the screen went off, but Spotify's song wasn't known then, or it only tells now that it goes on */
+    private fun openLate() {
+        if (playing && LockActivity.shown == null && !LockActivity.swiped && SystemClock.elapsedRealtime() < lateUntil && app.getSystemService(KeyguardManager::class.java).isDeviceLocked) open()
+    }
+    /** If Spotify went quiet long ago, keepAwake() wakes it for this long, and it can tell what plays by now */
+    private fun askSpotify() {
+        lateUntil = SystemClock.elapsedRealtime() + ASKING
+        main.postDelayed({ keepAwake() }, ASKING + 100)
+    }
+    private var lateUntil = 0L
+    private const val ASKING = 6000L
 
     /** Also when it runs already: then it only looks again what is playing */
     fun start(context: Context) {
@@ -212,8 +228,10 @@ object Player {
     }
 
     /**
-     * While another device plays and Spinyl is seen, or its lock screen waits behind the dark screen, it stays connected to Spotify's own service
-     * for other apps, so Android lets Spotify go on and it can tell of the next song. Nothing is asked of that service. If Spotify doesn't let it, all is as without.
+     * While another device plays, Spinyl stays connected to Spotify's own service for other apps, so Android lets Spotify go on and it can tell
+     * of the next song. Otherwise its last song is over after a while, and the lock screen stays away although the music goes on. If Spotify
+     * went quiet all the same, it is woken for LONG, and again for a moment when the screen turns on or off (askSpotify). Nothing is asked of that
+     * service itself. If Spotify doesn't let it, all is as without.
      */
     private var holding = false
     private val hold = object : ServiceConnection {
@@ -222,7 +240,10 @@ object Player {
     }
     private fun keepAwake() {
         val far = controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
-        val want = running && controller != null && (far && playing && (seenIn.isNotEmpty() || Phone.lock(app)) || endedAt() > 0 && seenIn.isNotEmpty())
+        val needed = seenIn.isNotEmpty() || running && Phone.lock(app)
+        val asking = SystemClock.elapsedRealtime() < lateUntil
+        val quiet = endedAt() > 0 && (seenIn.isNotEmpty() || !longPaused() || asking)
+        val want = running && needed && controller != null && (far && (playing || asking) || quiet)
         if (want == holding) return
         holding = want
         if (!want) return try { app.unbindService(hold) } catch (_: IllegalArgumentException) {} // it was refused
@@ -247,7 +268,7 @@ object Player {
         if (playing && Phone.lock(app)) Page.start(app)
         stayAwake()
         // Another device can start to play long after this phone's screen went off
-        if (playing && LockActivity.shown == null && !app.getSystemService(PowerManager::class.java).isInteractive) open()
+        if (playing && LockActivity.shown == null && !app.getSystemService(PowerManager::class.java).isInteractive) open() else openLate()
         val now = controller
         background.removeCallbacksAndMessages(null)
         val metadata = now?.metadata
@@ -257,13 +278,13 @@ object Player {
 
     private fun tell(from: MediaController?, metadata: MediaMetadata?) {
         val state = from?.playbackState
-        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val title = titleOf(metadata)
         val id = metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
         val art = cover(metadata)?.let { "https://${Page.HOST}/cover/${keep(it)}" } ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.takeIf { it.startsWith("https://") }
         // A cover that was there already stays, also if Spotify takes it back for a moment
         shownArt = art ?: if (title == shownTitle) shownArt else ""
         shownTitle = title
-        val song = if (state == null || title.isNullOrEmpty() || id.startsWith("spotify:ad:")) null else JSONObject().apply {
+        val song = if (state == null || metadata == null || title == null || id.startsWith("spotify:ad:")) null else JSONObject().apply {
             put("title", title)
             put("artist", metadata.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
             put("albumArtist", metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty())
@@ -273,16 +294,18 @@ object Player {
             put("art", shownArt)
         }
         main.post {
-            // Spotify may go to sleep after a long pause. On the lock screen its last song stays, so it can be played again there.
-            if (from === controller) { if (from != null || LockActivity.shown == null) song0 = song; Page.tellSong() }
+            // Spotify may go to sleep after a long pause, or keep a session without a song. On the lock screen its last song stays, so it can be
+            // played again there.
+            if (from === controller) { if (title != null || LockActivity.shown == null) song0 = song; Page.tellSong() }
         }
     }
     private var song0: JSONObject? = null
+    private fun titleOf(metadata: MediaMetadata?) = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotEmpty() }
 
     /** The song as it is right now, for the page */
     fun state(): JSONObject? {
         val song = song0.takeIf { running } ?: return null
-        val state = controller?.playbackState ?: return song.put("playing", false)
+        val state = controller?.takeIf { titleOf(it.metadata) != null }?.playbackState ?: return song.put("playing", false)
         val on = state.state == PlaybackState.STATE_PLAYING
         val gone = if (on) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0
         return song.put("position", (state.position + gone).coerceAtLeast(0)).put("speed", if (state.playbackSpeed > 0) state.playbackSpeed.toDouble() else 1.0).put("playing", playing)
@@ -334,11 +357,18 @@ object Player {
         return name
     }
 
-    private fun screenOff() {
+    /** The music has been over for so long that no lock screen is wanted for it */
+    fun longPaused(): Boolean {
         val since = endedAt().takeIf { it > 0 } ?: pausedAt
-        val longPaused = since > 0 && SystemClock.elapsedRealtime() - since > 10 * 60_000
+        return since > 0 && SystemClock.elapsedRealtime() - since > LONG
+    }
+    private const val LONG = 10 * 60_000L
+
+    private fun screenOff() {
+        val longPaused = longPaused()
         if (LockActivity.shown != null && (longPaused || controller == null)) return LockActivity.shown!!.close()
         val again = LockActivity.swiped && !longPaused && controller != null // it was there a moment ago, so also while paused
+        LockActivity.swiped = false // that was for the time until now
         // Spotify went quiet while another device plays. It can tell of the next song as soon as this lock screen is seen.
         val quiet = endedAt() > 0 && !longPaused
         if (playing || again || quiet || LockActivity.shown != null) open()
@@ -348,6 +378,7 @@ object Player {
         if (!Phone.lock(app) || !Settings.canDrawOverlays(app)) return
         if (LockActivity.shown == null && SystemClock.elapsedRealtime() - openedAt < 1000) return // it is on its way
         openedAt = SystemClock.elapsedRealtime()
+        LockActivity.makeWay()
         app.startActivity(Intent(app, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
     }
 
@@ -357,8 +388,9 @@ object Player {
     fun command(what: String, value: Long) {
         if (!running) return
         val to = controller?.transportControls
-        if (to == null) {
-            // Spotify has gone to sleep. Android passes the play button on to the app that played last and wakes it.
+        val empty = titleOf(controller?.metadata) == null
+        if (to == null || empty && what == "play") {
+            // Spotify has gone to sleep, or has no song to go on with. Android passes the play button on to the app that played last and wakes it.
             if (what == "play") for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
                 app.getSystemService(AudioManager::class.java).dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
             return

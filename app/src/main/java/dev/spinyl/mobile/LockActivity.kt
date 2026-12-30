@@ -114,6 +114,8 @@ class LockActivity : HostActivity() {
     private fun woken() {
         if (mode != "lock" || isFinishing) return
         if (wokenAt == 0L) {
+            // Still there from a song that ended or was paused long ago, mostly in the night. The phone's own lock screen is there instead.
+            if (Player.longPaused()) return close()
             wokenAt = SystemClock.uptimeMillis()
             // Unlocked already, so the phone goes on by itself, in its own way
             if (locked && !getSystemService(KeyguardManager::class.java).isDeviceLocked) return done()
@@ -210,6 +212,14 @@ class LockActivity : HostActivity() {
             private set
         /** Only while it is the lock screen */
         val shown get() = open?.takeIf { it.mode == "lock" && !it.isFinishing }
+        /**
+         * Before it is opened. When it is the app, it is behind the phone's lock screen, and Android tells it to be the lock screen only once
+         * it can be seen, so it never would. In front it may be seen again, and behind another app a new one comes in its place.
+         */
+        fun makeWay() {
+            val old = open?.takeIf { it.mode == "app" && !it.isFinishing } ?: return
+            if (old.inFront) old.setShowWhenLocked(true) else old.finishAndRemoveTask()
+        }
         var swiped = false // away, and the phone wasn't unlocked since
     }
 }
