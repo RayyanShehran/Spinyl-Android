@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "ead55bd";
+  const VERSION = "0b3c123";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -777,8 +777,8 @@
   async function keepArt(s, img) {
     if (!/^spotify:album:/.test(s.id) || await load("art:" + s.id)) return;
     const own = !img; img ||= s.art && await rvLoadArtwork(s.art); if (!img) return;
-    const c = document.createElement("canvas"); c.width = c.height = 640; const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, 640, 640); if (own) giveBack(img);
-    try { save("art:" + s.id, c.toDataURL("image/webp", 0.85)); } catch {} giveBack(c);
+    const text = await aside(img, "copy").catch(() => null); if (own) giveBack(img);
+    if (text) save("art:" + s.id, text);
   }
   // Deletes Discogs photos that are too old, also those of albums that aren't played any more
   async function tidyUp() {
@@ -1020,12 +1020,22 @@
   const STYLES = ["marbled", "splatter", "picture disc", "half and half", "color in color", "galaxy", "smoke", "glitter", "zoetrope"];
   let handed = null; // { of, made, url }
   let designed = null; // of the album that plays
+  let reader = null, reads = 0; const reading = new Map();
+  async function aside(img, what) {
+    const picture = await createImageBitmap(img);
+    if (!reader) {
+      reader = new Worker(URL.createObjectURL(new Blob([`const asText=${asText};${readCover};onmessage=async({data:{id,picture,what}})=>{let made=null;try{if(what==="colors")made=readCover(picture);else{const c=new OffscreenCanvas(640,640),x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(picture,0,0,640,640);made=await asText(await c.convertToBlob({type:"image/webp",quality:.85}))}}catch{}picture.close();postMessage({id,made})}`], { type: "text/javascript" })));
+      reader.onmessage = ({ data: { id, made } }) => { reading.get(id)?.(made); reading.delete(id); };
+      reader.onerror = () => { for (const f of reading.values()) f(null); reading.clear(); reader = null; };
+    }
+    return new Promise(res => { reading.set(++reads, res); reader.postMessage({ id: reads, picture, what }, [picture]); });
+  }
   async function designsFor(song) {
     if (designed?.id === song.id) return designed.designs;
     await artOf(song); if (designed?.id === song.id) return designed.designs;
     const img = song.art && await rvLoadFirst([song.art.replace("ab67616d00001e02", "ab67616d0000b273"), song.art]) || await rvLoadFirst([await load("art:" + song.id) || ""]); // the large one if there is one, or the saved copy
     if (!img) return null; keepArt(song, img);
-    const cover = img.close ? img : await createImageBitmap(img), { base, inks } = readCover(cover), seed = [...song.id].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
+    const cover = img.close ? img : await createImageBitmap(img), { base, inks } = await aside(cover, "colors") || readCover(cover), seed = [...song.id].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
     // Vinyl in a dull color looks dull, so there the picture itself goes on the record
     const dull = Math.max(...base) - Math.min(...base) < 60, colored = seed & 4 ? ["marbled", "splatter"] : ["splatter", "marbled"], order = dull ? ["picture disc", ...colored] : [...colored, "picture disc"];
     const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });
@@ -2563,6 +2573,7 @@ function createPhoneUI(engine) {
   jump("joined", 1);
   jump("opening", 1);
   jump("slide", 1);
+  jump("left", 1);
   jump("way", 1);
   jump("side", 0);
   jump("place", 1);
@@ -2722,15 +2733,19 @@ function createPhoneUI(engine) {
     root.classList.toggle("side", mode === "lock" && !up);
 
     // While a new album comes in from the right, the last one goes out to the left. Back to the song before it is the other way round.
-    const box = q.record, edge = Math.min(box[0], q.covered ? q.cover[0] : box[0]);
-    // Both go the same way, so they never meet: far enough for the wider of the two sides
-    const by = Math.max(box[0] + box[2] + q.half + (q.covered ? 40 : 10), q.half - edge + (mode === "lock" ? 40 : 10)), goes = -by * s * way, comes = by * (1 - s) * way, beside = (b, by) => [b[0] + by, b[1], b[2]];
+    const box = q.record, beside = (b, by) => [b[0] + by, b[1], b[2]];
     // The cover on its own is in the middle, and the record comes out from under it
-    const middle = (b) => { const by = (1 - d) * 0.33 * box[2] * q.covered; return q.up && !(mode === "lock" && !up) ? [b[0], b[1] + by, b[2]] : [b[0] + by, b[1], b[2]]; };
-    const cover = middle(q.cover), down = (q.r || 0) * (1 - (q.w || 0)), bare = phMix(pastDisc(q), box, down), under = phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
+    const middle = (b, d) => { const by = (1 - d) * 0.33 * box[2] * q.covered; return q.up && !(mode === "lock" && !up) ? [b[0], b[1] + by, b[2]] : [b[0] + by, b[1], b[2]]; };
+    const down = (q.r || 0) * (1 - (q.w || 0)), bare = phMix(pastDisc(q), box, down), below = (cover, d) => phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
+    // `left` is for the last album what `vinyl` is for this one: a record that was still coming out from under its cover goes on with that
+    const cover = middle(q.cover, d), under = below(cover, d), l = value("left"), oldCover = middle(q.cover, l), old = below(oldCover, l);
     const inside = (b) => [b[0] + 0.1 * b[2], b[1] + 0.1 * b[2], 0.8 * b[2]]; // a cover in the place of a record
     // Below the lyrics a square would be cut off by the screen's edge. There it is the round label of a faint vinyl instead.
     const inner = (b) => [b[0] + 0.33 * b[2], b[1] + 0.33 * b[2], 0.34 * b[2]];
+    // Both go the same way, so they never meet: just far enough for what is seen of them. A cover on its own is narrower than a record.
+    const sides = (b, cover, d) => { const a = phMix(inside(b), b, d), c = q.covered ? cover : a; return [Math.min(a[0], c[0]), Math.max(a[0] + a[2], c[0] + c[2])]; };
+    const [come, gone] = [sides(under, cover, d), sides(old, oldCover, l)], ahead = way > 0 ? Math.max(gone[1] + q.half, q.half - come[0]) : Math.max(q.half - gone[0], come[1] + q.half);
+    const by = ahead + (q.covered || mode === "lock" ? 40 : phMix(40, 10, Math.min(d, l))), goes = -by * s * way, comes = by * (1 - s) * way;
     place(nowRec, beside(under, comes), 300);
     show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? placesOf(worn)[0].a : 0, q.h) : 1));
     place(nowCover, beside(cover, comes), 300);
@@ -2742,16 +2757,16 @@ function createPhoneUI(engine) {
     const arriving = drawOthers(q);
     // Not hidden while they wait, or a phone would only draw them once they have to move
     const waits = s >= 1 && d >= 1 && !q.h ? 0.004 : 0;
-    show(lastRec, s < 1 ? +!leftBare : waits);
-    show(lastCover, s < 1 ? +(q.covered > 0 || leftBare) : q.covered && waits);
-    show(lastGhost, s < 1 && leftBare && down > 0.5 ? 1 : 0);
+    const faint = down > 0.5, lonely = Math.min(1, (1 - l) * 1.4);
+    show(lastRec, s < 1 ? Math.min(1, l * phMix(2, 6, q.covered)) : waits);
+    show(lastCover, s < 1 ? (q.covered > 0 ? 1 : lonely) : q.covered && waits);
+    show(lastGhost, s < 1 && faint ? lonely : 0);
     if (waits) place(lastRec, box, 300), place(lastCover, q.cover, 300);
     if (s < 1) {
-      place(lastRec, beside(box, goes), 300);
-      const faint = leftBare && down > 0.5;
+      place(lastRec, beside(old, goes), 300);
       lastCover.classList.toggle("label", faint);
-      place(lastCover, beside(faint ? inner(box) : leftBare && !q.covered ? inside(bare) : q.cover, goes), 300);
-      place(lastGhost, beside(box, goes), 300);
+      place(lastCover, beside(faint ? inner(old) : q.covered ? oldCover : inside(old), goes), 300);
+      place(lastGhost, beside(old, goes), 300);
       $(".disc>canvas", lastRec).style.transform = `rotate(${lastAngle + (lastTurns ? ((now - lastSince) / 1000) * SPIN : 0)}deg)`;
     }
     show(before, 1 - fade);
@@ -3268,8 +3283,8 @@ function createPhoneUI(engine) {
 
   /* ---- a new song: the last record goes with its cover once the next one is ready, or after a moment ---- */
   let way = 1; // -1 back to the song before
-  let leaving = 0, leftBare = false, lastAngle = 0, lastTurns = false, lastSince = 0;
-  const PATIENCE_COVER = 300, PATIENCE_SAVED = 900; // for a vinyl that only has to be loaded
+  let leaving = 0, lastAngle = 0, lastTurns = false, lastSince = 0;
+  const PATIENCE_COVER = 300, PATIENCE_LEAST = 60, PATIENCE_SAVED = 900; // for a vinyl that only has to be loaded
   const PATIENCE_PICTURE = 2500; // for the picture of the cover
   let coverBy = 0;
   const uriOf = () => player.data.item?.uri || "";
@@ -3293,7 +3308,8 @@ function createPhoneUI(engine) {
       if (!leaving) {
         const album = song.album, since = performance.now(), go = () => slide(false);
         coverBy = since + PATIENCE_PICTURE;
-        leaving = setTimeout(go, sliding() ? 0 : PATIENCE_COVER);
+        // Spotify's cover can come a second after the name. That time counts too, but what is saved is told of first.
+        leaving = setTimeout(go, sliding() ? 0 : Math.max(PATIENCE_LEAST, PATIENCE_COVER - phone.knownFor()));
         if (!sliding()) engine.isSaved(album).then((saved) => {
           if (saved && leaving && song?.album === album && albumShown !== album) clearTimeout(leaving), (leaving = setTimeout(go, PATIENCE_SAVED - (performance.now() - since)));
         }, () => {});
@@ -3380,7 +3396,7 @@ function createPhoneUI(engine) {
     const next = prepared.get(song.art);
     if (!ready && (song.art ? next && !next.picture : true) && performance.now() < coverBy) return void (leaving = setTimeout(() => slide(false), 100));
     if (sliding() && value("slide") < 0.985) return instead(ready);
-    leftBare = moves.vinyl.to === 0;
+    moves.left = { ...moves.vinyl }; // one that is still on its way goes on
     if (carried || lastCanvas.dataset.photo !== engine.element.dataset.photo) copyLast(carried ? before : engine.element);
     if (lastCover.dataset.src !== nowCover.dataset.src) paintOn(lastCover, nowCover);
     if (carried) (carried = null), jump("photo", 1);

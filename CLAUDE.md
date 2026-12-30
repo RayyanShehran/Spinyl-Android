@@ -51,6 +51,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 ## Easy to get wrong
 
 - What looks fine in a desktop browser can flash or stop on a phone. Don't repaint moving things in each frame, and draw what comes next at almost no opacity before it is needed.
+- Anything slow on the page stops a song change halfway: reading pixels, `toDataURL`, sorting colors. Workers do that (`aside` in `web/build.py`, `paintGround`). A vinyl still coming out when the next song starts goes on with that on its way out (`left`, `node test/motion.mjs halfway`).
 - Spotify first gives a gray record icon in place of a new cover. `NowPlaying.kt` and `web/build.py` both recognize it, in the same way.
 - After an update Android connects the notification listener late, so `Player` reads the media session itself. Without the listener Spinyl sleeps a moment after it was left, and no lock screen opens: `NowPlaying` asks for it again (`renewSoon`).
 - While another device plays, Spotify can go quiet on the phone or start a second media session, and Android tells of neither. So `Player` follows all of its sessions, looks again when the screen changes (`look`), stops a song whose end is long past (`endedAt`) and holds on to Spotify's service (`keepAwake`), also with the screen off.

@@ -248,6 +248,24 @@ async function away() {
   await o.browser.close();
   if (o.errors.length) say("away: errors", o.errors);
 }
-const parts = { away, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), app };
+// Skipped while the vinyl still comes out from under its cover: it goes on with that on its way out. And nothing slow is done meanwhile.
+async function halfway() {
+  const o = await open(undefined, { delay: 1500 }); // so its vinyl comes after its cover
+  await o.play("a"); await o.page.waitForFunction(() => +document.querySelector(".rec.now").style.opacity > 0.99); await o.wait(1500);
+  await o.ui(() => { window.slow = []; for (const [of, name] of [[HTMLCanvasElement.prototype, "toDataURL"], [window, "readCover"]]) { const was = of[name]; if (was) of[name] = function (...a) { slow.push(name); return was.apply(this, a); }; } });
+  await o.play("b", { position: 0 });
+  await o.page.waitForFunction(() => { const v = +document.querySelector(".rec.now").style.opacity; return v > 0.01 && v < 0.4; }, undefined, { polling: "raf" });
+  // How far out it was in the last frame before it left
+  await o.ui(() => { let v = 1; window.out = null; (function look() { const last = document.querySelector(".cover.last"), r = last.getBoundingClientRect(); if (out === null && +last.style.opacity > 0.01 && r.right > 0) out = v; v = +document.querySelector(".rec.now").style.opacity; requestAnimationFrame(look); })(); });
+  const seen = o.ui(`(${watch})(2500,true)`);
+  await o.play("a", { position: 0 });
+  say("halfway: the vinyl goes on with its movement", (await seen).wrong);
+  const out = await o.ui(() => out);
+  say("halfway: it was still on its way", out > 0 && out < 0.98 ? [] : [String(out)]);
+  say("halfway: the cover isn't packed on the page", await o.ui(() => slow));
+  await o.browser.close();
+  if (o.errors.length) say("halfway: errors", o.errors);
+}
+const parts = { away, halfway, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), app };
 await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map((name) => parts[name]())); // node test/motion.mjs app: only that
 process.exitCode = bad ? 1 : 0;

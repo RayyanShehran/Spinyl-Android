@@ -9,8 +9,8 @@ android {
         applicationId = "dev.spinyl.mobile"
         minSdk = 31
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.3.8"
+        versionCode = 14
+        versionName = "0.3.9"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
