@@ -138,6 +138,7 @@ object Player {
         app.unregisterReceiver(screen)
         follow(null)
         keepAwake()
+        if (staying.isHeld) staying.release()
     }
 
     private fun follow(now: List<MediaController>?) {
@@ -191,8 +192,28 @@ object Player {
     }
 
     /**
-     * While another device plays and Spinyl is seen, it stays connected to Spotify's own service for other apps, so Android lets Spotify go on
-     * and it can tell of the next song. Nothing is asked of that service. If Spotify doesn't let it, all is as without.
+     * With its screen off the phone falls asleep between two songs, also in the middle of a search, and then the vinyl would only be
+     * looked for once the screen is on. So a new song keeps the phone awake until its vinyl is there, for a minute at most.
+     */
+    private const val LONGEST = 60_000L
+    private val staying by lazy { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Spinyl:vinyl").apply { setReferenceCounted(false) } }
+    private var stayed = false // for this song
+    private var vinylThere = false // the page has this song's vinyl
+    private fun stayAwake() {
+        if (stayed || vinylThere || songNow == null || !playing || !Page.there || app.getSystemService(PowerManager::class.java).isInteractive) return
+        stayed = true
+        staying.acquire(LONGEST)
+    }
+    /** From the page, which may still speak of the last song */
+    fun hasVinyl(title: String) {
+        if (!running || title != controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)) return
+        vinylThere = true
+        if (staying.isHeld) staying.release()
+    }
+
+    /**
+     * While another device plays and Spinyl is seen, or its lock screen waits behind the dark screen, it stays connected to Spotify's own service
+     * for other apps, so Android lets Spotify go on and it can tell of the next song. Nothing is asked of that service. If Spotify doesn't let it, all is as without.
      */
     private var holding = false
     private val hold = object : ServiceConnection {
@@ -201,7 +222,7 @@ object Player {
     }
     private fun keepAwake() {
         val far = controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
-        val want = running && seenIn.isNotEmpty() && controller != null && (far && playing || endedAt() > 0)
+        val want = running && controller != null && (far && playing && (seenIn.isNotEmpty() || Phone.lock(app)) || endedAt() > 0 && seenIn.isNotEmpty())
         if (want == holding) return
         holding = want
         if (!want) return try { app.unbindService(hold) } catch (_: IllegalArgumentException) {} // it was refused
@@ -216,7 +237,7 @@ object Player {
     private var shownArt = ""
     private fun changed() {
         val about = controller?.metadata?.let { it.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) + it.getString(MediaMetadata.METADATA_KEY_TITLE) }
-        if (about != songNow) { songAt = if (songNow == null) 0 else SystemClock.elapsedRealtime(); songNow = about }
+        if (about != songNow) { songAt = if (songNow == null) 0 else SystemClock.elapsedRealtime(); songNow = about; stayed = false; vinylThere = false }
         main.removeCallbacks(over)
         val state = controller?.playbackState
         if (state != null && state.state in ON) (endOf(state) + LATE + 100 - SystemClock.elapsedRealtime()).let { if (it > 0) main.postDelayed(over, it) }
@@ -224,6 +245,7 @@ object Player {
         pausedAt = if (playing) 0 else if (pausedAt == 0L) SystemClock.elapsedRealtime() else pausedAt
         // The record is looked for while the screen is still off, so it is there when it turns on
         if (playing && Phone.lock(app)) Page.start(app)
+        stayAwake()
         // Another device can start to play long after this phone's screen went off
         if (playing && LockActivity.shown == null && !app.getSystemService(PowerManager::class.java).isInteractive) open()
         val now = controller

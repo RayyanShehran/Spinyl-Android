@@ -1317,6 +1317,7 @@ function createPhoneUI(engine) {
     for (const [name, rgb] of Object.entries({ auto, light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
     go("darker", shade, 900);
   }
+  let told = ""; // the song whose vinyl Android knows to be there
   let borrows = false; // the background still waits for the record's colors
   /* ---- the engine has news: another photo, another note ---- */
   function refresh() {
@@ -1337,6 +1338,8 @@ function createPhoneUI(engine) {
       else if (borrows) borrows = false, setTimeout(() => setGround(), 950); // of the song that is there by then
       else if (another && borrowing && !carried && !sliding()) setGround();
     } else if (state.onDisc === "none" && moves.vinyl.to === 1 && !carried) go("vinyl", 0, 500);
+    // With the screen off Android keeps the phone awake until then (stayAwake in NowPlaying.kt), also for a better one than the first
+    if (here && song && !state.searching && told !== uriOf()) (told = uriOf()), phone.send("vinyl", player.data.item.metadata.title);
     // The last album's record may still be known here after it left the screen
     root.classList.toggle("discogs", state.onDisc === "discogs" && (!state.late || albumShown !== song?.album));
     for (const a of all(".credit")) if (!a.closest(".pick")) a.dataset.url = state.discogsUrl;
