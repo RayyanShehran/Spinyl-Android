@@ -83,7 +83,7 @@ svg .f { fill: currentColor; stroke: none; }
 .controls button:nth-child(2) { left: 77px; }
 .controls button:nth-child(3) { left: 131px; width: 58px; }
 .controls button:nth-child(4) { left: 191px; }
-.controls :is(.choose, .words) { left: 10px; width: 64px; flex-direction: column; gap: 5px; font-size: 11px; line-height: 13px; font-weight: 500; opacity: .88; }
+.controls :is(.choose, .words) { left: 10px; width: 64px; opacity: .88; }
 .controls .words { left: 246px; }
 .controls button:active, .close:active { opacity: .6; }
 /* In the places of the name, the line below it and the bar, so the last vinyl stays free */

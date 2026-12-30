@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- For the vinyl of a new song while the screen is off, see stayAwake in NowPlaying.kt -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only so the lock screen may open by itself. Nothing is drawn over other apps. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <queries>
@@ -31,6 +33,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -43,6 +46,14 @@
             android:showWhenLocked="true"
             android:taskAffinity="dev.spinyl.mobile.lock"
             android:theme="@style/Lock" />
+
+        <!-- Hold the app's icon > Share report, see Diary.kt -->
+        <activity
+            android:name=".ReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver android:name=".Updated" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>

@@ -548,6 +548,29 @@ async function sleeping() {
   ok("and so does the main screen again", await visible(o, ".arm"));
   await finish(o, "sleeping");
 }
+// A new song while the screen is off: its vinyl is there in the first frame after that
+async function dark() {
+  const o = await open(undefined, { delay: 700 }), told = async () => (await o.sent()).filter((m) => m.what === "vinyl").map((m) => m.value);
+  await o.play("b"); await comes(o, ".rec.now"); await o.wait(2500);
+  await o.ui(() => {
+    const frames = requestAnimationFrame.bind(window), held = []; let off = true;
+    Object.defineProperty(document, "hidden", { get: () => off });
+    window.requestAnimationFrame = (f) => (off ? held.push(f) : frames(f));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.wake = () => { off = false; document.dispatchEvent(new Event("visibilitychange")); held.splice(0).forEach((f) => frames(f)); };
+  });
+  const before = o.asked.length;
+  await o.play("a"); await o.wait(400);
+  ok("with the screen off the next song's vinyl is looked for", o.asked.length > before);
+  ok("Android isn't told that it is there too early", !(await told()).includes("Harbour Lights"), (await told()).join());
+  for (let i = 0; i < 80 && !(await told()).includes("Harbour Lights"); i++) await o.wait(250);
+  ok("but once it is", (await told()).at(-1) === "Harbour Lights", (await told()).join());
+  const [vinyl, source] = await o.ui(async () => { wake(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); return [+document.querySelector(".rec.now").style.opacity, __realVinyl.ui.engine.getState().onDisc]; });
+  ok("when the screen comes on the real vinyl is there at once", vinyl > 0.99 && source === "discogs", `${vinyl} ${source}`);
+  await o.play("a2"); await o.wait(600);
+  ok("another song of that album has it at once", (await told()).at(-1) === "Second Song", (await told()).join());
+  await finish(o, "dark");
+}
 async function leaving() {
   const o = await open(undefined, { delay: 2000 }), wifi = (on) => o.ui((on) => Phone.setPhone({ wifi: on }), on);
   await wifi(true);
@@ -607,6 +630,7 @@ async function unreachable() {
   await later(o, 7);
   const net = await cut(o, /api\.discogs|i\.discogs|cors-proxy/);
   await o.play("a"); await o.wait(3500);
+  for (let i = 0; i < 40 && !((await visible(o, ".rec.now")) && (await o.ui(() => __realVinyl.ui.engine.getState().source)) === "made"); i++) await o.wait(250);
   ok("a vinyl whose photo doesn't load gets a made-up one", (await visible(o, ".rec.now")) && (await o.ui(() => __realVinyl.ui.engine.getState().source)) === "made");
   await realCrate(o);
   ok("nothing pops up over the crates", !(await visible(o, ".toast")));
@@ -1016,7 +1040,7 @@ async function drafts() {
   ok("and look like them", far.every(([, off]) => off < 0.5), JSON.stringify(far));
   await finish(o, "drafts");
 }
-const parts = { offline, unreachable, retries, silent, words, notes, drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+const parts = { offline, unreachable, retries, silent, words, notes, drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, dark, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;

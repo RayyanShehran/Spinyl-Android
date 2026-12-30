@@ -54,8 +54,8 @@ Your phone's own lock stays as it is, and still asks for your PIN or fingerprint
 - **Record:** tap it, or its cover, to go through three views: a big record at the edge of the screen, the whole record in the center, and the record with its album cover. While a new album's record isn't ready, its cover shows alone in the middle.
 - **Tonearm:** tap it to pause or play. Drag it across the record to move through the song, in over the label for the next song, or outward for the previous one.
 - **Previous and next:** skip as fast as you like. Several quick skips make one movement, straight to the last song. Quick taps on the record do the same with its views.
-- **Vinyl:** opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
-- **Lyrics:** the record slides down and the lyrics come above it. Scroll through them, or tap a line to jump there. Tap the record to bring it back up. Turn the phone on its side and the lyrics are beside the record, if auto-rotate is on. There a tap on the record switches between a big one and the whole one, and the lit button in the corner closes the lyrics.
+- **Vinyl** (the record icon): opens two crates, **Real** and **Made up**. Pull the front record down to see the next one, and tap the one you want. Made-up records are drawn from the album cover, and you can pick which of its colors they use. **My photo** uses a picture of your own.
+- **Lyrics** (the icon with three lines): the record slides down and the lyrics come above it. Scroll through them, or tap a line to jump there. Tap the record to bring it back up. Turn the phone on its side and the lyrics are beside the record, if auto-rotate is on. There a tap on the record switches between a big one and the whole one, and the lit button in the corner closes the lyrics.
 - **Settings** (top right): the lock screen and its clock, the tonearm's color, whether new records may load on mobile data, and the color of the clock and text. **A** matches the album, and the other colors stay the same for every album.
 
 ### The lock screen
@@ -85,7 +85,7 @@ Open **Settings** and tap the clock next to **Clock on the lock screen**.
 | The lock screen doesn't open | Check that music is playing, that **Lock screen** is on in Spinyl's settings, and that Android lets Spinyl appear on top of other apps. On a Xiaomi, also check the two switches from [Install](#install) |
 | It says nothing is playing | Check that Spinyl still has notification access, then play something in Spotify |
 | Many albums get a made-up record | Add a Discogs token. New albums are also only looked up on Wi-Fi, unless you choose **Any network** in the settings. Another phone's hotspot usually counts as mobile data |
-| It shows the wrong record | Tap **Vinyl** and pick another one, or use your own photo |
+| It shows the wrong record | Tap the record icon left of the play buttons and pick another one, or use your own photo |
 | Play Protect blocks the install | See [If Play Protect blocks it](#if-play-protect-blocks-it) |
 | The new APK won't install | The Spinyl on your phone was probably signed with another key, as test versions from before 0.1 and ones you build yourself are. Remove the old app first. Its settings and saved records go with it |
 
