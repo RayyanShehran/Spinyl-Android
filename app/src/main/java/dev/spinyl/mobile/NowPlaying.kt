@@ -297,6 +297,9 @@ object Player {
         val state = told
         if (state != null && state.state in ON) (endOf(state) + LATE + 100 - SystemClock.elapsedRealtime()).let { if (it > 0) main.postDelayed(over, it) }
         keepAwake()
+        main.removeCallbacks(songGone)
+        songlessAt = if (titleOf(controller?.metadata) != null) 0 else if (songlessAt == 0L) SystemClock.elapsedRealtime() else songlessAt
+        if (songlessAt > 0) main.postDelayed(songGone, SONGLESS + 100)
         pausedAt = if (playing) 0 else if (pausedAt == 0L) SystemClock.elapsedRealtime() else pausedAt
         // The record is looked for while the screen is still off, so it is there when it turns on
         if (playing && Phone.lock(app)) Page.start(app)
@@ -329,8 +332,7 @@ object Player {
             put("art", shownArt)
         }
         main.post {
-            // Spotify may go to sleep after a long pause, or keep a session without a song. On the lock screen its last song stays, so it can be
-            // played again there.
+            // Spotify can be without a song for a moment, and on the lock screen the last one stays until noSong()
             if (from === controller) { if (title != null || LockActivity.shown == null) song0 = song; Page.tellSong() }
         }
     }
@@ -392,8 +394,18 @@ object Player {
         return name
     }
 
-    /** The music has been over for so long that no lock screen is wanted for it */
+    /**
+     * Spotify has no song any more, so the phone's own player shows none either. A song that is only paused is still there. It can be
+     * without one for a moment, between two songs or when the music goes to another device.
+     */
+    private fun noSong() = songlessAt > 0 && SystemClock.elapsedRealtime() - songlessAt > SONGLESS
+    private var songlessAt = 0L
+    private const val SONGLESS = 5000L
+    private val songGone = Runnable { if (noSong()) LockActivity.shown?.over() }
+
+    /** There is no song any more, or the music has been over for so long that no lock screen is wanted for it */
     fun longPaused(): Boolean {
+        if (noSong()) return true
         val end = endedAt()
         val since = if (end > 0) end else pausedAt
         return since > 0 && SystemClock.elapsedRealtime() - since > if (end > 0) LONG_QUIET else LONG
@@ -403,7 +415,7 @@ object Player {
 
     /** For the diary: how Spotify's sessions are, without any song */
     fun describe() = "running $running, sessions ${all.map { "${it.told?.state}${if (it.controller.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) " far" else ""}, told ${it.told?.let { s -> (SystemClock.elapsedRealtime() - s.lastPositionUpdateTime) / 1000 }} s ago" }}" +
-        ", song ${song0 != null}, playing ${this::app.isInitialized && playing}, over ${endedAt() > 0}, too long ${longPaused()}, holding $holding, lock ${LockActivity.open?.mode}"
+        ", song ${song0 != null}, playing ${this::app.isInitialized && playing}, over ${endedAt() > 0}, no song ${noSong()}, too long ${longPaused()}, holding $holding, lock ${LockActivity.open?.mode}"
 
     private fun screenOff() {
         val longPaused = longPaused()
@@ -416,6 +428,7 @@ object Player {
     }
     private var openedAt = 0L
     private fun open() {
+        if (noSong()) return
         if (!Phone.lock(app) || !Settings.canDrawOverlays(app)) return Diary.note(app, "not allowed to open: lock ${Phone.lock(app)}, overlay ${Settings.canDrawOverlays(app)}")
         if (LockActivity.shown == null && SystemClock.elapsedRealtime() - openedAt < 1000) return // it is on its way
         openedAt = SystemClock.elapsedRealtime()

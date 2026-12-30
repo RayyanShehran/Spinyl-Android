@@ -118,7 +118,7 @@ class LockActivity : HostActivity() {
     private fun woken() {
         if (mode != "lock" || isFinishing) return
         if (wokenAt == 0L) {
-            // Still there from a song that ended or was paused long ago, mostly in the night. The phone's own lock screen is there instead.
+            // Still there from a song that is gone or was paused long ago, mostly in the night. The phone's own lock screen is there instead.
             if (Player.longPaused()) return close()
             wokenAt = SystemClock.uptimeMillis()
             // Unlocked already, so the phone goes on by itself, in its own way
@@ -149,6 +149,10 @@ class LockActivity : HostActivity() {
         after = null
         if (mode == "app") return
         then?.invoke()
+        over()
+    }
+    /** It goes softly if it was seen */
+    fun over() {
         if (mode != "lock") return
         val fades = !under && frame.alpha == 1f // seen by now, so it doesn't go at once
         if (fades && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, android.R.anim.fade_out)
