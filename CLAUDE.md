@@ -41,6 +41,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
 - Only a tap on the vinyl or its cover changes the view.
 - The buttons for choosing a vinyl and for the lyrics are icons without words, as big as the skip buttons.
+- While more real vinyls load, faint ones stand behind the first in the crate, and one that stays alone moves to the middle (`more`, `lone`). With the upright lyrics, the cover is the round label of a faint vinyl until the real one is there, never a square cut off by the edge (`node test/app.mjs faint`).
 - Lyrics: the vinyl goes down and they are above it, and a tap on it closes them. They turn with the phone, inside the page (`tilt`), but only as its own rotation setting allows (`followRotation`), like the lock screen. A tap on a line spins the vinyl along (`spinAlong`). While the phone turns the vinyl goes straight along the screen (`besideLyrics`). Sideways a tap on the vinyl changes its size, and the lit lyrics button in the corner closes them. There is no X.
 - The Discogs link curves along the vinyl's edge on every screen that shows one playing, clear of the arm (`AROUND`, `node test/arm.mjs link`).
 - A long song name gets smaller. The vinyl, its cover and the arm keep one place and size with every name.
