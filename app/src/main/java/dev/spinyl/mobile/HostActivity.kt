@@ -79,13 +79,13 @@ abstract class HostActivity : ComponentActivity() {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    /** The lyrics lie on their side inside the page, so auto-rotate doesn't matter. This tells on which side the phone lies. */
-    private var flipped = false
+    /** The lyrics turn inside the page, so auto-rotate doesn't matter. This tells how the phone is held: 0 upright, 1 and -1 on its sides. */
+    private var tilt = 0
     private val sensor by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(angle: Int) {
-                val now = when (angle) { in 60..120 -> true; in 240..300 -> false; else -> return }
-                if (now != flipped) { flipped = now; Page.call("tilt", "$now") }
+                val now = when (angle) { in 0..30, in 330..359 -> 0; in 240..300 -> 1; in 60..120 -> -1; else -> return } // lying flat it has no angle
+                if (now != tilt) { tilt = now; Page.call("tilt", "$now") }
             }
         }
     }
@@ -99,7 +99,7 @@ abstract class HostActivity : ComponentActivity() {
     open fun setScreen(want: JSONObject) {
         val bars = window.insetsController ?: return
         if (want.getBoolean("bars")) bars.show(WindowInsets.Type.statusBars()) else bars.hide(WindowInsets.Type.statusBars())
-        flipped = false
+        tilt = 0
         if (want.getBoolean("turned")) sensor.enable() else sensor.disable()
         if (want.getBoolean("awake")) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

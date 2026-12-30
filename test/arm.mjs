@@ -83,13 +83,13 @@ async function steps(o, name, set) {
   const n = await needle(o); await o.page.mouse.click(n.x, n.y); await o.wait(50);
   ok(`${name}: a tap on the arm pauses`, !(await o.ui(() => Spicetify.Player.isPlaying())) && (await mode(o)).type.to === type && (await o.ui(() => localStorage.getItem("real-vinyl:phone-cover"))) === cover);
 }
-/* The link along the vinyl's edge is never under the arm: wherever it is in the song, beside it or in the hand, on every upright screen.
+/* The link along the vinyl's edge is never under the arm: wherever it is in the song, beside it or in the hand, on every screen.
  * The arm is measured as thick as it is drawn: its foot, its tube and its head. */
-async function link() {
-  const o = await open();
+async function link(viewport) {
+  const o = await open(viewport), sideways = !!viewport;
   const free = async (name) => {
     const got = await o.ui(() => {
-      const text = [...document.querySelectorAll(".around text")].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const text = [...document.querySelectorAll(".around text")].find((e) => +(e.closest(".lyr")?.style.opacity || 1) > 0.5 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
       if (!text) return "no link";
       const m = text.getScreenCTM(), points = [], s = document.querySelector(".rec.now").getBoundingClientRect().width / 372;
       for (let i = 0; i < text.getNumberOfChars(); i++) {
@@ -113,7 +113,13 @@ async function link() {
   await o.play("a", names.one);
   await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1);
   await o.wait(1500);
-  for (const view of ["big", "middle", "cover"]) {
+  if (!sideways) {
+    await o.page.click(".controls .words"); await o.wait(1500); await free("lyrics");
+    await o.ui(() => Phone.tilt(1)); await o.wait(1200); await free("lyrics on their side, big vinyl");
+    await o.tap(); await o.wait(1200); await free("lyrics on their side, whole vinyl");
+    await o.ui(() => Phone.back()); await o.wait(1300);
+  }
+  if (!sideways) for (const view of ["big", "middle", "cover"]) {
     for (const lines of ["one", "two"]) { await o.play("a", names[lines]); await o.wait(1300); await free(`${view}, a name in ${lines}`); }
     await o.tap(); await o.wait(1300);
   }
@@ -121,19 +127,19 @@ async function link() {
   for (const [lines, sizes] of [["2", [0.5, 1, 1.4]], ["1", [0.5, 1.15]]]) for (const z of sizes) for (let i = 0; i < 3; i++) {
     await o.ui(([z, lines]) => { localStorage.setItem("real-vinyl:phone-clock-size", z); localStorage.setItem("real-vinyl:phone-clock-lines", lines); }, [z, lines]);
     await o.tap(); await o.wait(1200);
-    await free(`lock screen ${(await mode(o)).type.to + 1}, clock ${z} in ${lines}`);
+    await free(`${sideways ? "sideways" : "lock screen"} ${(await mode(o)).type.to + 1}, clock ${z} in ${lines}`);
   }
   await finish(o, "link");
 }
 const locked = (i) => async (o) => { await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); }); await o.wait(1200); for (let n = 0; n < i; n++) await o.tap(), await o.wait(1200); };
 const tap = (o) => o.tap();
 const arms = [
-  ["arm, vinyl", () => {}], ["arm, middle", (o) => tap(o)], ["arm, cover", async (o) => { await tap(o); await o.wait(1200); await tap(o); }], ["arm, lyrics", (o) => o.page.click(".controls .words")],
+  ["arm, vinyl", () => {}], ["arm, middle", (o) => tap(o)], ["arm, cover", async (o) => { await tap(o); await o.wait(1200); await tap(o); }], ["arm, lyrics", (o) => o.page.click(".controls .words")], ["arm, lyrics on their side", async (o) => { await o.page.click(".controls .words"); await o.wait(1200); await o.ui(() => Phone.tilt(1)); }],
   ...[0, 1, 2].map((i) => [`arm, lock screen ${i + 1}`, locked(i)]), ...[0, 1, 2].map((i) => [`arm, sideways ${i + 1}`, locked(i), { width: 780, height: 360 }]),
 ];
 
 const some = arms.filter(([name]) => name.includes(process.argv[2] || ""));
-if ("link".includes(process.argv[2] || "")) await link();
+if ("link".includes(process.argv[2] || "")) await link(), await link({ width: 780, height: 360 });
 const few = async () => { while (some.length) { const a = some.shift(); await arm(...a); } };
 await Promise.all([few(), few(), few()]);
 process.exitCode = bad ? 1 : 0;

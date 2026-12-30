@@ -4,7 +4,8 @@ let bad = 0;
 const ok = (name, is, more = "") => { if (!is) bad++; console.log(is ? "ok  " : "FAIL", name, is ? "" : more); };
 const mode = (o) => o.ui(() => __realVinyl.ui.getMode());
 const last = async (o, what) => (await o.sent()).filter((m) => m.what === what).pop();
-const visible = (o, s) => o.ui((s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })), s);
+// What is only drawn ahead, at almost no opacity, isn't seen
+const visible = (o, s) => o.ui((s) => [...document.querySelectorAll(s)].some((e) => { let op = 1; for (let x = e; x; x = x.parentElement) op *= +getComputedStyle(x).opacity; return op > 0.02 && e.checkVisibility({ visibilityProperty: true }); }), s);
 // The computer may be slow, so what has to come at some time is waited for
 const comes = async (o, s) => { for (let i = 0; i < 60; i++) { if (await visible(o, s)) return true; await o.wait(250); } return false; };
 const has = async (o, s, words) => { for (let i = 0; i < 40; i++) { if (words.test(await o.page.textContent(s))) return true; await o.wait(250); } return false; };
@@ -186,13 +187,27 @@ async function controls() {
   await o.wait(800);
   await o.page.click(".controls .words");
   await o.wait(1300);
-  ok("the lyrics are turned and keep the screen on", await o.ui(() => { const s = sent.filter((m) => m.what === "screen").pop().value; return s.turned && s.awake; }));
-  await o.ui(() => Phone.tilt(true)); await o.wait(900); await shot(o, "lyrics-flipped");
+  ok("the lyrics keep the screen on and ask how the phone is held", await o.ui(() => { const s = sent.filter((m) => m.what === "screen").pop().value; return s.turned && s.awake; }));
+  const turn = () => o.ui(() => __realVinyl.ui.getPose().turn), at = () => o.ui(() => { const b = document.querySelector(".rec.now").getBoundingClientRect(); return b.top + b.height / 2; });
+  const line = () => o.ui(() => { const now = document.querySelector(".lyr:not([inert]) .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && now.top > 0 && now.bottom < innerHeight && now.left > 0 && now.right < innerWidth; });
+  await shot(o, "lyrics-upright");
+  ok("they are upright, above the vinyl", (await turn()) === 0 && (await at()) > 600 && (await line()), `${await turn()} ${await at()}`);
+  await o.ui(() => Phone.tilt(-1)); await o.wait(1100); await shot(o, "lyrics-flipped");
+  ok("they turn with the phone", (await turn()) === -90 && (await line()) && !(await visible(o, ".tall .title")), await turn());
+  await o.ui(() => Phone.tilt(1)); await o.wait(900);
+  ok("also to its other side", (await turn()) === 90 && (await line()), await turn());
+  await o.ui(() => Phone.tilt(0)); await o.wait(1100);
+  ok("and back", (await turn()) === 0 && (await line()) && !(await visible(o, ".wide .title")), await turn());
+  await o.page.mouse.click(180, 460); await o.wait(200);
+  ok("a tap beside the vinyl leaves them open", (await mode(o)).lyricsOn);
+  await o.page.mouse.click(180, 690); await o.wait(1300);
+  ok("a tap on the vinyl closes them", !(await mode(o)).lyricsOn && !(await visible(o, ".lyr")) && (await visible(o, ".controls")) && (await at()) < 300, await at());
+  await o.page.click(".controls .words"); await o.wait(1300);
   ok("Back closes the lyrics", (await o.ui(() => Phone.back())) === true); await o.wait(1300);
   ok("and they are gone", !(await visible(o, ".lyr")) && (await visible(o, ".controls")));
-  await o.page.click(".controls .words"); await o.wait(1300);
+  await o.page.click(".controls .words"); await o.wait(1300); await o.ui(() => Phone.tilt(1)); await o.wait(1100);
   const size = () => o.ui(() => document.querySelector(".rec.now").getBoundingClientRect().width), press = async () => o.page.mouse.click(...(await o.spot())), big = await size();
-  const inPlace = () => o.ui(() => { const now = document.querySelector(".lyr .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
+  const inPlace = () => o.ui(() => { const now = document.querySelector(".wide .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && Math.abs(innerHeight / 2 - now.top - now.height / 2) < 420 && now.left > 0 && now.right < innerWidth; });
   await press(); await o.wait(1200); await shot(o, "lyrics-whole");
   ok("a tap on the vinyl beside the lyrics makes it smaller", (await size()) < big * 0.9 && (await inPlace()) && (await mode(o)).lyricsOn, `${big} ${await size()}`);
   await press(); await o.wait(300); await press(); await o.wait(1100);
@@ -200,8 +215,11 @@ async function controls() {
   await press(); await o.wait(1200);
   ok("and the next makes it big again", Math.abs((await size()) - big) < 1 && (await inPlace()), await size());
   await press(); await o.wait(1200);
-  await o.page.click(".lyr .words:not([inert]) .now ~ button");
+  await o.page.click(".wide .words:not([inert]) .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
+  const leave = await (await o.page.$(".leave")).boundingBox();
+  await o.page.mouse.click(leave.x + leave.width / 2, leave.y + leave.height / 2); await o.wait(1300);
+  ok("sideways the lit button closes them", !(await mode(o)).lyricsOn && (await turn()) === 0 && (await visible(o, ".controls")), await turn());
   await finish(o, "controls");
 }
 async function lock(viewport, name) {
@@ -231,16 +249,16 @@ async function lock(viewport, name) {
     // Nothing covers the clock, and all of the text is on the screen
     const wrong = await o.ui(() => {
       const on = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => { const text = document.createRange(); text.selectNodeContents(e); return { s, r: (s === ".day" ? text : e).getBoundingClientRect() }; });
-      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .enter svg"), on(innerWidth > innerHeight ? ".lock .beside" : ".lock .around text")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
+      const words = on(".face").concat(on(".day"), on(".lock .song, .lock .name"), on(".lock .enter svg"), on(".lock .around text")).map(({ s, r }) => ({ s, x: r.left, y: r.top, X: r.right, Y: r.bottom }));
       const out = words.filter((w) => w.x < -1 || w.y < -1 || w.X > innerWidth + 1 || w.Y > innerHeight + 1).map((w) => w.s + " off the screen " + JSON.stringify(w));
-      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (/beside|around/.test(b.s) ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
+      words.forEach((a, i) => words.slice(i + 1).forEach((b) => { if (a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - (/around/.test(b.s) ? 0 : 8) && b.y < a.Y - 8) out.push(a.s + " over " + b.s); }));
       return out;
     });
     ok(`${name}: clock ${z} in ${lines}, type ${(await mode(o)).type.to + 1} fits`, !wrong.length, wrong.join("; "));
   }
-  // Clock, date, name, line and link in one column, where they are under each other
+  // Clock, date, name and line in one column, where they are under each other
   while ((await mode(o)).type.to !== 1) await o.tap(), await o.wait(1100);
-  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar", ...(innerWidth > innerHeight ? [".beside"] : [])].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(s === ".day" ? e : e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
+  const middles = () => o.ui(() => [".face", ".day", ".centered .title", ".centered .artist", ".centered .bar"].map((s) => { const r = document.createRange(); const e = document.querySelector(".lock " + s), box = e.getBoundingClientRect(); r.selectNodeContents(s === ".day" ? e : e.lastElementChild || e); const b = (/face|bar/.test(s) ? e : r).getBoundingClientRect(); return (Math.max(b.left, box.left) + Math.min(b.right, box.right)) / 2; }));
   const column = await middles();
   ok(`${name}: the clock and the name are centered on each other`, Math.max(...column) - Math.min(...column) < 1.5, column.map(Math.round).join());
   if (name === "sideways") {
@@ -264,6 +282,13 @@ async function lock(viewport, name) {
   ok(`${name}: a small move does nothing yet`, !(await last(o, "away")));
   await o.page.mouse.move(viewport.width / 2, viewport.height * 0.9 - 40); await o.wait(50);
   ok(`${name}: a swipe up shows the phone's own lock screen at once, and nothing follows the finger`, !!(await last(o, "away")) && (await o.ui(() => { const s = getComputedStyle(document.querySelector("#ph")); return s.translate === "none" && s.opacity === "1"; })));
+  await o.page.mouse.up(); await o.wait(1100);
+  const link = await o.ui(() => { const p = document.querySelector(".lock .around path"), at = p.getPointAtLength(p.getTotalLength() / 2).matrixTransform(p.getScreenCTM()); return [at.x, at.y]; }), sentOf = async (what) => (await o.sent()).filter((m) => m.what === what).length;
+  const [aways, opens, was] = [await sentOf("away"), await sentOf("open"), (await mode(o)).type.to];
+  await o.page.mouse.move(...link); await o.page.mouse.down(); await o.page.mouse.move(link[0], link[1] - 45, { steps: 4 }); await o.page.mouse.move(...link); await o.page.mouse.up(); await o.wait(200);
+  ok(`${name}: also one that starts on the link, which doesn't open`, (await sentOf("away")) === aways + 1 && (await sentOf("open")) === opens, `${link}`);
+  await o.wait(1000); await o.page.mouse.click(...link); await o.wait(200);
+  ok(`${name}: a tap on the link opens it, and nothing else changes`, (await sentOf("open")) === opens + 1 && (await mode(o)).type.to === was);
   await o.page.mouse.up();
   await o.ui(() => Phone.setMode("app", false)); await o.wait(300);
   ok(`${name}: the app is there after it`, await o.ui(() => getComputedStyle(document.querySelector("#ph")).opacity === "1" && !document.querySelector("#ph").style.translate));
@@ -351,15 +376,21 @@ async function waiting() {
   ok("then a vinyl fills in, also while paused", (await visible(o, ".rec.now")) && (await visible(o, ".arm")) && !(await visible(o, ".cover.lone")));
   await shot(o, "filled-in");
   await o.page.click(".controls .words"); await o.wait(1500);
-  const top = () => o.ui(() => document.querySelector(".lyr .words").scrollTop), touch = await o.page.context().newCDPSession(o.page), seeks = async () => (await o.sent()).filter((m) => m.what === "seek").length;
+  await o.ui(() => Phone.tilt(1)); await o.wait(1100);
+  const top = () => o.ui(() => document.querySelector(".lyr:not([inert]) .words").scrollTop), touch = await o.page.context().newCDPSession(o.page), seeks = async () => (await o.sent()).filter((m) => m.what === "seek").length;
   const swipe = async (x, by) => { for (let i = 0; i <= 10; i++) { await touch.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart", touchPoints: [{ x: x + (by * i) / 10, y: 500 }] }); await o.wait(16); } await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await o.wait(1200); };
   const from = await top(), count = await seeks();
   await swipe(100, 120);
   const down = await top();
-  ok("a finger scrolls the lyrics", down > from + 80, `${from} ${down}`);
+  ok("a finger scrolls the lyrics on their side", down > from + 80, `${from} ${down}`);
   await swipe(220, -120);
   ok("and back up", (await top()) < down - 80, `${down} ${await top()}`);
   ok("without going to another line", (await seeks()) === count);
+  await o.ui(() => Phone.tilt(0)); await o.wait(1100);
+  const upright = await top();
+  for (let i = 0; i <= 10; i++) { await touch.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart", touchPoints: [{ x: 180, y: 400 - 15 * i }] }); await o.wait(16); }
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await o.wait(600);
+  ok("and upright", (await top()) > upright + 80 && (await seeks()) === count, `${upright} ${await top()}`);
   await finish(o, "waiting");
 }
 async function names() {

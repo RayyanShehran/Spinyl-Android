@@ -158,6 +158,8 @@ async function app() {
   await during(o, "app: the settings open", () => o.page.click(".gear"));
   await during(o, "app: the settings close", () => o.ui(() => Phone.back()));
   await during(o, "app: the lyrics open", () => o.page.click(".controls .words"));
+  await during(o, "app: the lyrics turn with the phone", () => o.ui(() => Phone.tilt(1)));
+  await during(o, "app: and back upright", () => o.ui(() => Phone.tilt(0)));
   await during(o, "app: the lyrics close", () => o.ui(() => Phone.back()));
   await during(o, "app: another album", () => o.play("b", { position: 0 }), 3500, true);
   await during(o, "app: back to the first album", () => o.play("a", { position: 0 }), 3500, true);
@@ -167,6 +169,7 @@ async function app() {
   // Sideways there is more room, so the cover has to go further to be out of sight before it is taken away
   await o.ui(() => { window.cut = []; let was = 0; (function look() { const e = document.querySelector(".cover.now"), b = e.getBoundingClientRect(), on = +e.style.opacity > 0.5; if (on !== !!was && b.right > 0 && b.left < innerWidth && b.bottom > 0 && b.top < innerHeight && was !== 0) cut.push([b.left, b.top, b.right, b.bottom].map(Math.round).join(" ")); was = on; requestAnimationFrame(look); })(); });
   await during(o, "app: the lyrics open over the cover", () => o.page.click(".controls .words"));
+  await o.ui(() => Phone.tilt(1)); await o.wait(1200);
   await during(o, "app: a tap on the vinyl beside the lyrics", () => o.tap());
   await during(o, "app: the lyrics close over the cover", () => o.ui(() => Phone.back()));
   say("app: the cover is out of sight before it goes", await o.ui(() => cut));
