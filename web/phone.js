@@ -282,7 +282,7 @@ function createPhoneUI(engine) {
         <b class=big></b>
         <div class=about><span class=album></span><span class=time></span></div>
         <div class=line role=slider aria-label="Place in the song" tabindex=0><div class=bar><i></i></div></div>
-        <div class=controls><button class=choose>${phIcon("disc")}Vinyl</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words>${phIcon("lyrics")}Lyrics</button></div>
+        <div class=controls><button class=choose aria-label="Choose vinyl">${phIcon("disc", 28)}</button><button data-do=back aria-label="Previous song">${phIcon("prev", 28)}</button><button data-do=toggle aria-label="Play or pause"></button><button data-do=next aria-label="Next song">${phIcon("next", 28)}</button><button class=words aria-label=Lyrics>${phIcon("lyrics", 28)}</button></div>
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify to see its vinyl here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
       <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
