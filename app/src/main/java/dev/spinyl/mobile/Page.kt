@@ -101,6 +101,11 @@ object Page {
     fun call(function: String, arguments: String = "", then: ((String) -> Unit)? = null) {
         if (ready) web?.evaluateJavascript("Phone.$function?.($arguments)") { then?.invoke(it) } else then?.invoke("null")
     }
+    /** Runs once the page can be drawn as it is now */
+    fun whenDrawn(then: () -> Unit) {
+        val page = web ?: return then()
+        page.postVisualStateCallback(0, object : WebView.VisualStateCallback() { override fun onComplete(id: Long) = then() })
+    }
     fun tellSong() = call("setState", Player.state()?.toString() ?: "null")
     /** How far the camera comes down from the top of the screen, as the page counts */
     var room = 0f

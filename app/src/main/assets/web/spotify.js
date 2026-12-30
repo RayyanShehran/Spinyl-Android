@@ -57,7 +57,7 @@
   let held = null; // { why, since, timer }
   let sought = 0, songAt = 0; // when a place was asked for, and since when this song is known, if its start was seen
   function waitsFor(state, uri) {
-    if (!item || document.hidden) return null; // nobody sees it change
+    if (!item || document.hidden || window.Phone.dark) return null; // nobody sees it change
     if (!state?.title) return ["nothing", 700];
     if (uri !== item.uri) {
       if (!state.art) return ["no cover " + uri, 1200];

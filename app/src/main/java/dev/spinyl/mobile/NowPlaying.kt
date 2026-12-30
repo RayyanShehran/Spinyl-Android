@@ -212,6 +212,14 @@ object Player {
     private val told get() = all.find { it.controller === controller }?.told
     private val playing get() = controller?.playbackState?.let { it.state in ON } == true && endedAt() == 0L
 
+    /** How long to wait for word of another song after the screen came on, in ms: Spotify tells late of what another device plays */
+    fun doubt(): Long = when {
+        !running -> 0
+        endedAt() > 0 -> 600
+        controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE -> 250
+        else -> 0
+    }
+
     /**
      * When the song was over, if that was a while ago and Spotify told nothing since. While another device plays, Android can put Spotify to
      * sleep on this phone, and then its last song would play forever.
