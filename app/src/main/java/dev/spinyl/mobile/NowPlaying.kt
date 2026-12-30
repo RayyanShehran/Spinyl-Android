@@ -366,7 +366,8 @@ object Player {
 
     /** The music has been over for so long that no lock screen is wanted for it */
     fun longPaused(): Boolean {
-        val end = endedAt(), since = if (end > 0) end else pausedAt
+        val end = endedAt()
+        val since = if (end > 0) end else pausedAt
         return since > 0 && SystemClock.elapsedRealtime() - since > if (end > 0) LONG_QUIET else LONG
     }
     private const val LONG = 10 * 60_000L
