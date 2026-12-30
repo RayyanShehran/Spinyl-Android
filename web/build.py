@@ -143,6 +143,20 @@ js = swap(js, 'let blanks = 0, lastLog = null;', '''async function artOf(s) {
 js = swap(js, 'const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;', 'await (withoutIcons ||= dropPlaceholders().catch(() => {})); if (!force && await unshelve(s, alive)) return; if (!alive()) return; const own = await load("own:" + s.id); if (!alive()) return;\n    pick = 0;')
 # The crates have made the picture of a design already when it is chosen, so it isn't made once more
 js = swap(js, 'const make = made => ({ made, px: FULL, press: () => press(cover, made, seed) });', 'const make = made => ({ made, px: FULL, press: () => handed?.of === song.id && handed.made === made ? Promise.resolve(handed.url) : press(cover, made, seed) });')
+# Reading a cover's colors and packing its saved copy each took a phone a tenth of a second, in the middle of a song change. A worker does both.
+js = swap(js, '  async function designsFor(song) {', '''  let reader = null, reads = 0; const reading = new Map();
+  async function aside(img, what) {
+    const picture = await createImageBitmap(img);
+    if (!reader) {
+      reader = new Worker(URL.createObjectURL(new Blob([`const asText=${asText};${readCover};onmessage=async({data:{id,picture,what}})=>{let made=null;try{if(what==="colors")made=readCover(picture);else{const c=new OffscreenCanvas(640,640),x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(picture,0,0,640,640);made=await asText(await c.convertToBlob({type:"image/webp",quality:.85}))}}catch{}picture.close();postMessage({id,made})}`], { type: "text/javascript" })));
+      reader.onmessage = ({ data: { id, made } }) => { reading.get(id)?.(made); reading.delete(id); };
+      reader.onerror = () => { for (const f of reading.values()) f(null); reading.clear(); reader = null; };
+    }
+    return new Promise(res => { reading.set(++reads, res); reader.postMessage({ id: reads, picture, what }, [picture]); });
+  }
+  async function designsFor(song) {''')
+js = swap(js, '{ base, inks } = readCover(cover), seed', '{ base, inks } = await aside(cover, "colors") || readCover(cover), seed')
+js = swap(js, 'const c = document.createElement("canvas"); c.width = c.height = 640; const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, 640, 640); if (own) giveBack(img);\n    try { save("art:" + s.id, c.toDataURL("image/webp", 0.85)); } catch {} giveBack(c);', 'const text = await aside(img, "copy").catch(() => null); if (own) giveBack(img);\n    if (text) save("art:" + s.id, text);')
 js = swap(js, 'let designed = null; // of the album that plays', 'let handed = null; // { of, made, url }\n  let designed = null; // of the album that plays')
 # The first pictures of the crate are drafts: as large as the finished ones, with the same grooves, flakes and drops, but the colors of a
 # swirl or a cloud, which take most of the time, are only worked out for every other pixel in each direction. They come as they are, not

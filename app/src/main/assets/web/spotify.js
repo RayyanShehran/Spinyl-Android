@@ -79,6 +79,7 @@
       state = { ...state, position: progress() };
     }
     if (uri && item && uri !== item.uri && newest !== uri) songAt = told;
+    if (uri && uri !== newest) newestAt = told;
     if (uri) newest = uri;
     // The place can still be the last song's: it was told long before this one began
     if (uri && songAt && state.age > told - songAt + 1500) state = { ...state, position: state.playing ? told - songAt : 0 };
@@ -93,7 +94,7 @@
     if (item && uri && uri !== item.uri && now.playing && !state.playing && !waitsFor(state, uri)) apply({ ...state, playing: true });
     take(state);
   }
-  let newest = "";
+  let newest = "", newestAt = 0;
   const albumOf = (state) => state.album || state.title;
   const uriOf = (state) => (/^spotify:track:\w+$/.test(state.id || "") ? state.id : "spotify:track:" + hash(`${state.artist}|${state.title}|${albumOf(state)}`));
 
@@ -197,5 +198,5 @@
     },
   };
   // What Android calls. phone.js adds the rest.
-  window.Phone = { send, setState, artists: () => item?.artists || "", wentBack: () => wentBack, insist };
+  window.Phone = { send, setState, artists: () => item?.artists || "", wentBack: () => wentBack, insist, knownFor: () => Date.now() - newestAt };
 })();
