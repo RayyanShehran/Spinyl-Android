@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "69937fe";
+  const VERSION = "991cb6d";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -3430,6 +3430,7 @@ function createPhoneUI(engine) {
     for (const [name, rgb] of Object.entries({ auto, light, ink })) root.style.setProperty(`--${name}`, `rgb(${rgb.join()})`);
     go("darker", shade, 900);
   }
+  let told = ""; // the song whose vinyl Android knows to be there
   let borrows = false; // the background still waits for the record's colors
   /* ---- the engine has news: another photo, another note ---- */
   function refresh() {
@@ -3450,6 +3451,8 @@ function createPhoneUI(engine) {
       else if (borrows) borrows = false, setTimeout(() => setGround(), 950); // of the song that is there by then
       else if (another && borrowing && !carried && !sliding()) setGround();
     } else if (state.onDisc === "none" && moves.vinyl.to === 1 && !carried) go("vinyl", 0, 500);
+    // With the screen off Android keeps the phone awake until then (stayAwake in NowPlaying.kt), also for a better one than the first
+    if (here && song && !state.searching && told !== uriOf()) (told = uriOf()), phone.send("vinyl", player.data.item.metadata.title);
     // The last album's record may still be known here after it left the screen
     root.classList.toggle("discogs", state.onDisc === "discogs" && (!state.late || albumShown !== song?.album));
     for (const a of all(".credit")) if (!a.closest(".pick")) a.dataset.url = state.discogsUrl;

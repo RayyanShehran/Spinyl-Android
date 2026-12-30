@@ -41,6 +41,7 @@ object Page {
     @SuppressLint("StaticFieldLeak") // it only holds an activity while that is open, see detach
     private var web: WebView? = null
     private var ready = false
+    val there get() = web != null
     private var host: HostActivity? = null
 
     fun covers(context: Context) = File(context.cacheDir, "covers").apply { mkdirs() }
@@ -133,6 +134,7 @@ object Page {
             }
             "screen" -> here?.setScreen(message.getJSONObject("value"))
             "away" -> (here as? LockActivity)?.goAway()
+            "vinyl" -> Player.hasVinyl(message.getString("value"))
             // The arm has come to where letting go of it changes the song
             "tick" -> web?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             "open" -> here?.leave { Phone.link(it, message.getString("value")) }
