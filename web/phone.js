@@ -279,7 +279,8 @@ function createPhoneUI(engine) {
       <div class=bgs></div><div class=shade></div><div class=darker></div>
       <div class="rec last"><div class=disc><canvas></canvas><div class=sheen></div></div></div>
       <div class="rec now"><div class=disc><div class=sheen></div></div><div class=dim></div></div><div class=others></div>
-      <canvas class="cover last"></canvas><canvas class="cover now"></canvas><canvas class="cover lone"></canvas>
+      <div class="ghost last"></div><div class="ghost now"></div>
+      <canvas class="cover last"></canvas><canvas class="cover now"></canvas><canvas class="cover lone"></canvas><canvas class="cover label"></canvas>
       <div class=arm></div>
     </div>
     <div class="stage app">
@@ -345,7 +346,7 @@ function createPhoneUI(engine) {
   const $ = (s, from = root) => from.querySelector(s);
   const all = (s, from = root) => [...from.querySelectorAll(s)];
   const [world, app, tall, lyr, lock] = [".world", ".app", ".tall", ".wide", ".lock"].map((s) => $(s));
-  const [lastRec, nowRec] = all(".rec"), others = $(".others"), [lastCover, nowCover, lone] = all(".cover");
+  const [lastRec, nowRec] = all(".rec"), others = $(".others"), [lastCover, nowCover, lone, label] = all(".cover"), [lastGhost, nowGhost] = all(".ghost");
   const nowDisc = $(".disc", nowRec), lastCanvas = $("canvas", lastRec);
   const before = document.createElement("canvas"); // what the record showed until now, to fade from
   before.className = "before";
@@ -425,7 +426,7 @@ function createPhoneUI(engine) {
   jump("whole", +(look("lyrics", "edge") === "whole"));
   jump("vinyl", 0);
   jump("armed", 0);
-  for (const name of ["held", "pick0", "pick1", "crate", "dip"]) jump(name, 0);
+  for (const name of ["held", "pick0", "pick1", "crate", "dip", "more", "lone"]) jump(name, 0);
   jump("joined", 1);
   jump("opening", 1);
   jump("slide", 1);
@@ -467,6 +468,7 @@ function createPhoneUI(engine) {
    * in front stands before the others. `pick0` and `pick1` are the numbers of those in front, with everything between two of them while
    * they move, and `crate` is the crate that is on the screen. The next one comes when the one in front goes down, where it fades away.
    * After the last one comes the first again, so these numbers go on in both directions. */
+  const LONE = 52; // how much higher a real vinyl stands when no others are behind it: in the middle between its name and the buttons
   const APART = 372, BEHIND = 3; // from crate to crate, and how many are seen behind the one in front
   let kinds = []; // the vinyls to choose from, see fillList: each has its `crate` and its number `n` in there
   let worn = null; // the one that is on
@@ -487,7 +489,7 @@ function createPhoneUI(engine) {
   function pickBox(k, h, d = depth(k)) {
     const front = 1 - Math.min(1, Math.abs(d)), [, top, size] = PH_APP.list, back = Math.min(BEHIND + 1, Math.max(0, d));
     const s = (size - 18 * back) * (1 - 0.045 * value("dip") * front);
-    return [180 + aside(k.crate) - s / 2, top - 26 * back + 230 * Math.min(1, Math.max(0, -d)) + (size - 18 * back - s) / 2 + 760 * (1 - h), s];
+    return [180 + aside(k.crate) - s / 2, top - (k.crate ? 0 : LONE * value("lone")) - 26 * back + 230 * Math.min(1, Math.max(0, -d)) + (size - 18 * back - s) / 2 + 760 * (1 - h), s];
   }
   /* Where a vinyl is seen, as { d: how deep, a: how clearly }. In a small crate the one that goes down already comes back behind the
    * others. When more vinyls were found, those that get another place go over to it. */
@@ -592,23 +594,31 @@ function createPhoneUI(engine) {
     const by = Math.max(box[0] + box[2] + q.half + (q.covered ? 40 : 10), q.half - edge + (mode === "lock" ? 40 : 10)), goes = -by * s * way, comes = by * (1 - s) * way, beside = (b, by) => [b[0] + by, b[1], b[2]];
     // The cover on its own is in the middle, and the record comes out from under it
     const middle = (b) => { const by = (1 - d) * 0.33 * box[2] * q.covered; return q.up && !(mode === "lock" && !up) ? [b[0], b[1] + by, b[2]] : [b[0] + by, b[1], b[2]]; };
-    const cover = middle(q.cover), bare = pastDisc(q), under = phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
+    const cover = middle(q.cover), down = (q.r || 0) * (1 - (q.w || 0)), bare = phMix(pastDisc(q), box, down), under = phMix(phMix(bare, box, d), phMix(cover, box, d), q.covered);
     const inside = (b) => [b[0] + 0.1 * b[2], b[1] + 0.1 * b[2], 0.8 * b[2]]; // a cover in the place of a record
+    // Below the lyrics a square would be cut off by the screen's edge. There it is the round label of a faint vinyl instead.
+    const inner = (b) => [b[0] + 0.33 * b[2], b[1] + 0.33 * b[2], 0.34 * b[2]];
     place(nowRec, beside(under, comes), 300);
     show(nowRec, Math.min(1, d * phMix(2, 6, q.covered)) * (q.h > 0 && worn ? phMix(1, isWorn(worn) ? placesOf(worn)[0].a : 0, q.h) : 1));
     place(nowCover, beside(cover, comes), 300);
     show(nowCover, q.covered > 0 && (song || nowCover.dataset.has) ? 1 : 0); // there is no picture until the first song
     place(lone, beside(inside(under), comes), 300);
-    show(lone, song ? Math.min(1, (1 - d) * 1.4) * (1 - Math.min(1, q.covered * 3)) * (1 - (q.h || 0)) : 0);
+    const alone = song ? Math.min(1, (1 - d) * 1.4) * (1 - Math.min(1, q.covered * 3)) * (1 - (q.h || 0)) : 0;
+    show(lone, alone * (1 - down));
+    for (const [el, b] of [[nowGhost, under], [label, inner(under)]]) place(el, beside(b, comes), 300), show(el, alone * down);
     const arriving = drawOthers(q);
     // Not hidden while they wait, or a phone would only draw them once they have to move
     const waits = s >= 1 && d >= 1 && !q.h ? 0.004 : 0;
     show(lastRec, s < 1 ? +!leftBare : waits);
     show(lastCover, s < 1 ? +(q.covered > 0 || leftBare) : q.covered && waits);
+    show(lastGhost, s < 1 && leftBare && down > 0.5 ? 1 : 0);
     if (waits) place(lastRec, box, 300), place(lastCover, q.cover, 300);
     if (s < 1) {
       place(lastRec, beside(box, goes), 300);
-      place(lastCover, beside(leftBare && !q.covered ? inside(bare) : q.cover, goes), 300);
+      const faint = leftBare && down > 0.5;
+      lastCover.classList.toggle("label", faint);
+      place(lastCover, beside(faint ? inner(box) : leftBare && !q.covered ? inside(bare) : q.cover, goes), 300);
+      place(lastGhost, beside(box, goes), 300);
       $(".disc>canvas", lastRec).style.transform = `rotate(${lastAngle + (lastTurns ? ((now - lastSince) / 1000) * SPIN : 0)}deg)`;
     }
     show(before, 1 - fade);
@@ -698,6 +708,14 @@ function createPhoneUI(engine) {
       // Those in front of the one that is on are above it, the others below
       decks[+(inUse().crate === k.crate && d < depth(inUse()))].list.push({ k, d, seen, there, waits, box: centered(pickBox(k, h, d), true) });
     }
+    // While more real ones are looked for, faint ones stand where they will be. Each goes as a real one comes there.
+    const more = Math.abs(aside(0)) < 360 ? h * value("more") : 0;
+    for (let d = 1; more > 0 && d <= BEHIND; d++) {
+      const here = (k, i) => (isWorn(k) && !i ? 1 : k.disc ? Math.min(1, (clock - k.since) / 250) : 0);
+      const taken = Math.max(0, ...inCrate(0).flatMap((k) => placesOf(k).map((p, i) => p.a * here(k, i) * Math.max(0, 1 - Math.abs(p.d - d)))));
+      arriving = true; // they get softly brighter and darker
+      if (taken < 1) decks[+(inUse().crate === 0 && d < depth(inUse()))].list.push({ d, faint: more * (1 - taken), box: centered(pickBox({ crate: 0 }, h, d), true) });
+    }
     const px = unit() * devicePixelRatio, [wide, high] = [innerWidth, innerHeight].map((n) => Math.round(n * devicePixelRatio));
     for (const deck of decks) {
       const { el, list } = deck;
@@ -710,9 +728,20 @@ function createPhoneUI(engine) {
       const pen = (deck.pen ||= el.getContext("2d")), { shadow, sheen, size, pad } = looksOf(across());
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, wide, high);
-      for (const { k, d, seen, there, waits, box: [x, y, s] } of list.sort((a, b) => b.d - a.d)) {
+      for (const { k, d, seen, there, waits, faint, box: [x, y, s] } of list.sort((a, b) => b.d - a.d)) {
         const half = size / 2, all = (s * px) / size, dark = shade(d);
         pen.setTransform(all, 0, 0, all, wide / 2 + (x + s / 2) * px, high / 2 + (y + s / 2) * px);
+        if (faint) {
+          const now = faint * (0.8 + 0.2 * Math.sin(clock / 320 - d));
+          pen.globalAlpha = now; pen.drawImage(shadow, -half - pad, -half - pad);
+          pen.beginPath(); pen.arc(0, 0, half, 0, 7);
+          pen.globalAlpha = faint; pen.globalCompositeOperation = "destination-out"; pen.fill(); // the ones behind it don't shine through
+          pen.globalCompositeOperation = "source-over"; pen.fillStyle = pen.strokeStyle = "#fff"; pen.lineWidth = half / 100;
+          pen.globalAlpha = now * (0.24 - 0.05 * d); pen.fill();
+          pen.globalAlpha = now * 0.3; pen.stroke();
+          pen.fillStyle = "#000";
+          continue;
+        }
         const round = (alpha, r = half) => { pen.globalAlpha = seen * alpha; pen.beginPath(); pen.arc(0, 0, r, 0, 7); pen.fill(); };
         if (waits) { // still on its way: only where it will be, softly brighter and darker, so it isn't taken for a black vinyl
           pen.fillStyle = "#fff";
@@ -1202,11 +1231,11 @@ function createPhoneUI(engine) {
     nowCover.dataset.src = url || "";
     const p = prepare(url);
     if (p && !p.picture) {
-      for (const c of [nowCover, lone]) if (moves.slide.start === NEXT || !c.dataset.has) paintOn(c, null);
+      for (const c of [nowCover, lone, label]) if (moves.slide.start === NEXT || !c.dataset.has) paintOn(c, null);
       await p.all;
       if (nowCover.dataset.src !== url) return;
     }
-    for (const c of [nowCover, lone]) (soft ? blendOn : paintOn)(c, p?.picture), (c.dataset.has = p?.picture ? "1" : "");
+    for (const c of [nowCover, lone, label]) (soft ? blendOn : paintOn)(c, p?.picture), (c.dataset.has = p?.picture ? "1" : "");
   }
   const sliding = () => !unseen() && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
   // ready: the next record is known, and is put in place right after this
@@ -1671,6 +1700,8 @@ function createPhoneUI(engine) {
       for (const k of inCrate(c)) k.was = places.has(k.key) ? { n: places.get(k.key), size: had[c], by } : null;
       jump("joined", 0); go("joined", 1, 500);
     }
+    const more = !own && !!sizes[0] && engine.getRecords().searching;
+    for (const [name, on] of [["more", +more], ["lone", +(sizes[0] === 1 && !more)]]) if (fresh) jump(name, on); else if (moves[name].to !== on) go(name, on, 700);
     if (fresh) jump("crate", worn ? worn.crate : inCrate(0).length ? 0 : 1);
     loadNear();
     draw();
@@ -1764,7 +1795,7 @@ function createPhoneUI(engine) {
     }
     if (!dropped) return;
     const front = Math.round(moves[moveOf("y")].to);
-    if ((e.clientY - innerHeight / 2) / unit() + 390 < PH_APP.list[1] - 4) return goTo("y", front + 1);
+    if ((e.clientY - innerHeight / 2) / unit() + 390 < PH_APP.list[1] - LONE * value("lone") * (1 - Math.min(1, value("crate"))) - 4) return goTo("y", front + 1);
     useKind(frontOf(moves.crate.to));
   };
   field.addEventListener("pointerup", (e) => endSwipe(e, true));

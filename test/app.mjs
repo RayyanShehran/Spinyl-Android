@@ -1071,7 +1071,43 @@ async function drafts() {
   ok("and look like them", far.every(([, off]) => off < 0.5), JSON.stringify(far));
   await finish(o, "drafts");
 }
-const parts = { offline, unreachable, retries, silent, words, notes, drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, dark, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+/* While more real vinyls are looked for, faint ones stand behind the first. With the lyrics the cover is the label of a faint vinyl until the real one is there. */
+async function faint() {
+  const o = await open(undefined, { black: true });
+  await o.play("a"); await o.page.waitForFunction(() => document.querySelector(".discogs") && +document.querySelector(".rec.now").style.opacity === 1); await o.wait(6000);
+  await o.ui(() => {
+    const { engine } = __realVinyl.ui, was = engine.getRecords;
+    Object.assign(window, { count: 1, more: true });
+    engine.getRecords = () => { const r = was(), one = r.records.find((k) => k.key === r.now); return { ...r, searching: more, records: [one, { ...one, key: "x1" }, { ...one, key: "x2" }].slice(0, count) }; };
+  });
+  // How much is drawn above the first vinyl, where the three behind it stand, and where that one is
+  const behind = () => o.ui(() => [291, 265, 239].map((y) => Math.max(...[...document.querySelectorAll(".deck")].map((c) => (c.width > 1 ? c.getContext("2d").getImageData(c.width / 2, (c.height * y) / 780, 1, 1).data[3] : 0)))));
+  const top = () => o.ui(() => document.querySelector(".rec.now").getBoundingClientRect().top), now = (count, more) => o.ui(([c, m]) => { Object.assign(window, { count: c, more: m }); __realVinyl.ui.refresh(); }, [count, more]);
+  await o.page.click(".choose"); await o.wait(1500);
+  const first = await behind(), low = await top();
+  ok("faint vinyls stand where others may come", first.every((a) => a > 10 && a < 200), String(first));
+  await shot(o, "faint-crate");
+  await now(2, true); await o.wait(1500);
+  const second = await behind();
+  ok("a real one takes the place of the first of them", second[0] > 250 && second[1] < 200 && second[2] < 200 && Math.abs((await top()) - low) < 1, String(second));
+  await now(3, false); await o.wait(1500);
+  const all = await behind();
+  ok("and they are gone when nothing more comes", all[0] > 250 && all[1] > 250 && all[2] < 2, String(all));
+  await now(1, false); await o.wait(1500);
+  const none = await behind();
+  ok("one that stays alone goes to the middle", low - (await top()) > 40 && none[2] < 2, `${low} ${await top()} ${none}`);
+  await o.ui(() => Phone.back()); await o.wait(1200);
+
+  await o.page.click(".controls .words"); await o.wait(1500);
+  await o.page.route("https://api.discogs.com/**", () => {}); // no answer, so it takes a while
+  await o.play("b"); await o.wait(1300);
+  const alone = await o.ui(() => [".ghost.now", ".cover.label:not(.last)", ".cover.lone", ".rec.now"].map((s) => +document.querySelector(s).style.opacity));
+  ok("with the lyrics the cover is the label of a faint vinyl", alone[0] > 0.9 && alone[1] > 0.9 && !alone[2], String(alone));
+  await shot(o, "faint-lyrics");
+  ok("then its vinyl is there", (await comes(o, ".rec.now")) && !(await o.wait(1200)) && !(await visible(o, ".ghost.now")) && !(await visible(o, ".cover.label:not(.last)")));
+  await finish(o, "faint");
+}
+const parts = { faint, offline, unreachable, retries, silent, words, notes, drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, dark, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
