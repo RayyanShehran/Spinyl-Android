@@ -111,16 +111,43 @@ object Player {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> { askSpotify(); look(); Diary.note(app, "screen off, ${describe()}"); screenOff() }
+                Intent.ACTION_SCREEN_OFF -> {
+                    val old = seen // Android's word for what was dealt with already. The phone may even be on again by now.
+                    seen = false
+                    if (!old || LockActivity.shown == null && !app.getSystemService(PowerManager::class.java).isInteractive) wentOff("told")
+                }
                 Intent.ACTION_SCREEN_ON -> {
+                    wasOff = false
                     askSpotify()
                     look()
                     Diary.note(app, "screen on, ${describe()}")
                     openLate()
+                    glance()
                 }
                 Intent.ACTION_USER_PRESENT -> LockActivity.swiped = false
             }
         }
+    }
+
+    /**
+     * Android tells of the screen only once it is all the way off, and after a quick off and on only when it is on again. Then the phone's
+     * own lock screen or the last app was seen before this one. So while music plays with the screen on, this looks by itself.
+     */
+    private val glancing = Runnable { glance() }
+    private fun glance() {
+        main.removeCallbacks(glancing)
+        if (!running || !Phone.lock(app) || controller == null || longPaused()) return
+        if (app.getSystemService(PowerManager::class.java).isInteractive) { wasOff = false; main.postDelayed(glancing, 100) }
+        else if (!wasOff) { seen = true; wentOff("seen") }
+    }
+    private var seen = false
+    private var wasOff = false // and that has been dealt with
+    private fun wentOff(how: String) {
+        wasOff = true
+        askSpotify()
+        look()
+        Diary.note(app, "screen off, $how, ${describe()}")
+        screenOff()
     }
 
     /** It should have opened when the screen went off, but Spotify's song wasn't known then, or it only tells now that it goes on */
@@ -276,6 +303,7 @@ object Player {
         stayAwake()
         // Another device can start to play long after this phone's screen went off
         if (playing && LockActivity.shown == null && !app.getSystemService(PowerManager::class.java).isInteractive) open() else openLate()
+        if (!wasOff) glance()
         val now = controller
         background.removeCallbacksAndMessages(null)
         val metadata = now?.metadata
