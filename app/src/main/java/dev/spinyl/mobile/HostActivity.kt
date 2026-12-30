@@ -4,9 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Surface
 import android.view.OrientationEventListener
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -53,7 +58,7 @@ abstract class HostActivity : ComponentActivity() {
     override fun onStop() {
         Player.seen(this, false)
         unregisterReceiver(battery)
-        sensor.disable()
+        turn(false)
         super.onStop()
     }
     override fun onDestroy() {
@@ -79,15 +84,34 @@ abstract class HostActivity : ComponentActivity() {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    /** The lyrics turn inside the page, so auto-rotate doesn't matter. This tells how the phone is held: 0 upright, 1 and -1 on its sides. */
-    private var tilt = 0
+    /**
+     * The lyrics turn inside the page, but only as the phone itself would: with auto-rotate off they stay as the phone is locked.
+     * The page is told 0 for upright, 1 and -1 for its sides.
+     */
+    private var tilt: Int? = null
+    private var turning = false
+    private fun tellTilt(now: Int) { if (now != tilt) { tilt = now; Page.call("tilt", "$now") } }
     private val sensor by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(angle: Int) {
-                val now = when (angle) { in 0..30, in 330..359 -> 0; in 240..300 -> 1; in 60..120 -> -1; else -> return } // lying flat it has no angle
-                if (now != tilt) { tilt = now; Page.call("tilt", "$now") }
+                tellTilt(when (angle) { in 0..30, in 330..359 -> 0; in 240..300 -> 1; in 60..120 -> -1; else -> return }) // lying flat it has no angle
             }
         }
+    }
+    private val rotation = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(self: Boolean) = followRotation() }
+    private fun followRotation() {
+        if (!turning) return
+        if (Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) return sensor.enable()
+        sensor.disable()
+        tellTilt(when (Settings.System.getInt(contentResolver, Settings.System.USER_ROTATION, Surface.ROTATION_0)) { Surface.ROTATION_90 -> 1; Surface.ROTATION_270 -> -1; else -> 0 })
+    }
+    private fun turn(on: Boolean) {
+        contentResolver.unregisterContentObserver(rotation)
+        turning = on
+        tilt = null
+        if (!on) return sensor.disable()
+        for (name in listOf(Settings.System.ACCELEROMETER_ROTATION, Settings.System.USER_ROTATION)) contentResolver.registerContentObserver(Settings.System.getUriFor(name), false, rotation)
+        followRotation()
     }
 
     /** Back, when the page has nothing to go back to */
@@ -99,8 +123,7 @@ abstract class HostActivity : ComponentActivity() {
     open fun setScreen(want: JSONObject) {
         val bars = window.insetsController ?: return
         if (want.getBoolean("bars")) bars.show(WindowInsets.Type.statusBars()) else bars.hide(WindowInsets.Type.statusBars())
-        tilt = 0
-        if (want.getBoolean("turned")) sensor.enable() else sensor.disable()
+        turn(want.getBoolean("turned"))
         if (want.getBoolean("awake")) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 }

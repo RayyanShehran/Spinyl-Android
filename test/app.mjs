@@ -192,7 +192,15 @@ async function controls() {
   const line = () => o.ui(() => { const now = document.querySelector(".lyr:not([inert]) .words:not([inert]) .now")?.getBoundingClientRect(); return !!now && now.top > 0 && now.bottom < innerHeight && now.left > 0 && now.right < innerWidth; });
   await shot(o, "lyrics-upright");
   ok("they are upright, above the vinyl", (await turn()) === 0 && (await at()) > 600 && (await line()), `${await turn()} ${await at()}`);
-  await o.ui(() => Phone.tilt(-1)); await o.wait(1100); await shot(o, "lyrics-flipped");
+  // Turned from one side to the other the vinyl crosses the whole screen
+  const aside = await o.ui(async () => {
+    Phone.tilt(-1);
+    let most = 0;
+    for (const end = performance.now() + 1100; performance.now() < end; await new Promise((done) => requestAnimationFrame(done))) { const b = document.querySelector(".rec.now").getBoundingClientRect(); most = Math.max(most, Math.abs(b.left + b.width / 2 - innerWidth / 2)); }
+    return most;
+  });
+  ok("on its way the vinyl stays in the middle of the screen", aside < 20, aside);
+  await shot(o, "lyrics-flipped");
   ok("they turn with the phone", (await turn()) === -90 && (await line()) && !(await visible(o, ".tall .title")), await turn());
   await o.ui(() => Phone.tilt(1)); await o.wait(900);
   ok("also to its other side", (await turn()) === 90 && (await line()), await turn());
@@ -215,6 +223,17 @@ async function controls() {
   await press(); await o.wait(1200);
   ok("and the next makes it big again", Math.abs((await size()) - big) < 1 && (await inPlace()), await size());
   await press(); await o.wait(1200);
+  // How far the vinyl turns by itself after a tap on a line, added up as the angle starts over at 360
+  const turnedBy = (line) => o.ui(async (line) => {
+    const angle = () => __realVinyl.ui.engine.getAngle(), end = performance.now() + 1500;
+    let was = angle(), sum = 0;
+    document.querySelector(line).click();
+    while (performance.now() < end) { await new Promise((done) => requestAnimationFrame(done)); const now = angle(); sum += ((now - was + 540) % 360) - 180; was = now; }
+    return sum;
+  }, line);
+  const forward = await turnedBy(".wide .words:not([inert]) .now ~ button"); await o.wait(300);
+  const back = await turnedBy(".wide .words:not([inert]) button");
+  ok("a tap on a line spins the vinyl there, forward and back", forward > 200 && back < 0, `${forward} ${back}`);
   await o.page.click(".wide .words:not([inert]) .now ~ button");
   ok("a tap on a line goes there", (await last(o, "seek")).value % 5000 === 0);
   const leave = await (await o.page.$(".leave")).boundingBox();

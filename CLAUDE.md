@@ -39,7 +39,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Notifications are the phone's own. Spinyl doesn't read or draw them.
 - One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
 - Only a tap on the vinyl or its cover changes the view.
-- Lyrics: the vinyl goes down and they are above it, and a tap on it closes them. They turn with the phone, inside the page (`tilt`). Sideways a tap on the vinyl changes its size, and the lit lyrics button in the corner closes them. There is no X.
+- Lyrics: the vinyl goes down and they are above it, and a tap on it closes them. They turn with the phone, inside the page (`tilt`), but only as its own rotation setting allows (`followRotation`), like the lock screen. A tap on a line spins the vinyl along (`spinAlong`). While the phone turns the vinyl goes straight along the screen (`besideLyrics`). Sideways a tap on the vinyl changes its size, and the lit lyrics button in the corner closes them. There is no X.
 - The Discogs link curves along the vinyl's edge on every screen that shows one playing, clear of the arm (`AROUND`, `node test/arm.mjs link`).
 - A long song name gets smaller. The vinyl, its cover and the arm keep one place and size with every name.
 - Quick taps make one movement to the last target. The app moves at the lock screen's speed.

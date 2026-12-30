@@ -74,7 +74,7 @@ function phLock(up, i, z, one) {
   return L;
 }
 /* The same for the app: the record alone, with its cover, above the list of vinyls, under the lyrics, and beside them */
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [60, 94, 240], under: [66, 238, 228], list: [14, 304, 332], settings: [-25, 604, 410], low: [7, 512, 326], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [60, 94, 240], under: [66, 238, 228], list: [14, 304, 332], settings: [-25, 604, 410], low: [7, 512, 326], edge: [-50, 37, 300], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -524,13 +524,23 @@ function createPhoneUI(engine) {
     const z = value("size"), [two, one] = [phLock(true, 0, z, false), phLock(true, 0, z, true)], k = value("one");
     return { z, k, record: phMix(two.record, one.record, k), clock: two.clock, tall: z * phMix(PH_CLOCK.height, PH_CLOCK.digit, k) + PH_CLOCK.day };
   }
+  /* The vinyl's place with the lyrics. The page turns around the middle of the screen, but the vinyl goes straight along it to its next
+     place: turned with the page, it swung out over the edge. So its way is worked out on the screen, and then put into the turned page. */
+  function besideLyrics(above, r, w, turn) {
+    if (!r) return above;
+    const middle = ([x, y, s]) => [x + s / 2, y + s / 2, s];
+    const [x, y, s] = middle(centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false)), way = value("way"), wide = [-y * way, x * way, s];
+    const [a, b, size] = phMix(middle(above), phMix(middle(centered(PH_APP.low, true)), wide, w), r), t = (turn * Math.PI) / 180;
+    return [a * Math.cos(t) + b * Math.sin(t) - size / 2, b * Math.cos(t) - a * Math.sin(t) - size / 2, size];
+  }
   function poseApp(at, high) {
     const [c, h, r, w] = [value("cover"), value("list"), value("lyrics"), value("side")], V = (box) => centered(box, true);
-    const beside = phMix(V(PH_APP.low), centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false), w), cover = PH_APP.cover, [, y, s] = cover;
+    const cover = PH_APP.cover, [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = Math.max(PH_EASE(h * 2), PH_EASE(set * 2) * (1 - PH_EASE(value("clock") * 2 - 1))); // the arm is away while a vinyl is chosen and in the settings
-    const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(PH_APP.under), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
+    const above = phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(PH_APP.under), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), p = phMix(at, -0.3, off), turn = 90 * r * w * value("way");
+    const record = besideLyrics(above, r, w, turn);
     return {
-      p, high, record, up: true, bare: r * w, half: phMix(180, 390, r * w), turn: 90 * r * w * value("way"), r, w, h, set, off,
+      p, high, record, up: true, bare: r * w, half: phMix(180, 390, r * w), turn, r, w, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
       // With the lyrics and over the list there is no room for the cover, so it goes out again. Sideways the edge is further away.
       cover: phMix([phMix(-510, -470 - s, r * w), y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
@@ -751,12 +761,12 @@ function createPhoneUI(engine) {
     }
     // Each way of holding the phone has its own words. Those of the other one go before these come.
     const read = PH_EASE((r - 0.6) / 0.4);
-    show(tall, early(read * (1 - PH_EASE(w / 0.4)), r > 0));
-    show(lyr, r > 0 ? Math.max(0.004, read * PH_EASE((w - 0.6) / 0.4)) : 0);
+    show(tall, early(read * (1 - PH_EASE(w / 0.55)), r > 0));
+    show(lyr, r > 0 ? Math.max(0.004, read * PH_EASE((w - 0.45) / 0.35)) : 0);
     if (r > 0) {
       const calm = still("lyrics", "side", "whole");
       putAround($(".around", tall), record, AROUND.low, calm);
-      putAround($(".around", lyr), record, AROUND[moves.whole.to ? "whole" : "edge"], calm, false, false);
+      putAround($(".around", lyr), record, AROUND[moves.whole.to ? "whole" : "edge"], calm, false, false, 9);
     }
     // The lyrics are larger beside the big vinyl. On the way to the other size they go, and come back at their next place. The others are
     // drawn as well, too faint to be seen: drawn only then, they stopped the vinyl for a moment.
@@ -776,11 +786,11 @@ function createPhoneUI(engine) {
   // never reaches it, wherever it is: waiting beside the vinyl, in the song or in the hand. Under a cover it is smaller, to stay clear of
   // that one's corner too.
   const AROUND = { alone: [62, 62, 30], middle: [128, 150, 150], cover: [155, 155, 150], low: -131, edge: -92, whole: 158 }, AROUND_LOCK = [[146, 154, -70], [138, 62, -92]];
-  function putAround(el, [x, y, s], angle, calm = true, small = false, tall = true) {
+  function putAround(el, [x, y, s], angle, calm = true, small = false, tall = true, gap = 7) {
     el.classList.toggle("away", !calm); // it goes while the vinyl moves, and comes back where that stops
     if (!calm) return;
     el.classList.toggle("small", small);
-    const top = angle < 0, r = s / 2 + (top ? 7 : 15), [cx, cy] = [x + (tall ? 180 : 390) + s / 2, y + (tall ? 390 : 180) + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
+    const top = angle < 0, r = s / 2 + (top ? gap : 15), [cx, cy] = [x + (tall ? 180 : 390) + s / 2, y + (tall ? 390 : 180) + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
     let middle = (angle * Math.PI) / 180;
     // On the left it stays on the screen
     if (middle > Math.PI / 2 && cx - r < 14) middle = Math.min(middle, Math.acos((14 - cx) / r) - half);
@@ -1381,7 +1391,7 @@ function createPhoneUI(engine) {
         b.dir = "auto";
         b.textContent = l.text;
         b.disabled = !words.synced;
-        b.addEventListener("click", () => { player.seek(l.at); words.handsOff = 0; follow(); });
+        b.addEventListener("click", () => { spinAlong(l.at - player.getProgress()); player.seek(l.at); words.handsOff = 0; follow(); });
         return b;
       }));
       if (found?.by && words.lines.length) box.append(phEl(`<p>Lyrics from ${found.by}</p>`));
@@ -1390,6 +1400,21 @@ function createPhoneUI(engine) {
     }
     follow();
     if (late) words.box.animate([{ opacity: 0 }, { opacity: 1 }], 300);
+  }
+  /* A jump to another line turns the vinyl there, forward or back, while the arm swings over. A far one turns it further, up to two turns. */
+  let spinning = 0;
+  function spinAlong(ms) {
+    if (Math.abs(ms) < 300) return;
+    const far = Math.sign(ms) * Math.min(720, 120 + Math.abs(ms) * 0.012), start = performance.now(), mine = ++spinning;
+    let done = 0;
+    const step = () => {
+      if (mine !== spinning || document.hidden) return;
+      const k = Math.min(1, (performance.now() - start) / 800), to = far * PH_EASE(k);
+      engine.push(to - done);
+      done = to;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   function follow() {
     if (!(lyricsOn || ready) || (running("lyrics") && words.at >= 0) || !words.synced || !words.lines.length) return;
@@ -2052,10 +2077,10 @@ function createPhoneUI(engine) {
     /* How the phone is held: 0 upright, 1 on its left side, -1 on its right. The lyrics turn with it. */
     tilt(to) {
       if (!lyricsOn || (to ? side && moves.way.to === to : !side)) return;
-      if (to) value("side") > 0 ? go("way", to, 700) : jump("way", to);
+      if (to) value("side") > 0 ? go("way", to, 750) : jump("way", to);
       side = Math.abs(to);
       scroll = null;
-      go("side", side, 900);
+      go("side", side, 750);
       lyricsAre(true);
       toLine();
     },
