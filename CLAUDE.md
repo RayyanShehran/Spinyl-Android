@@ -34,6 +34,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Playlists and search stay in Spotify.
 - Real vinyls in a color that suits the cover first, plain black last. An album with only a black one gets a made-up one, and the black one stays in the crate. Made-up ones have their own crate. Their first pictures are drafts that look like the finished ones (`test/app.mjs drafts`).
 - New albums are looked up on Wi-Fi only, unless changed in Settings.
+- When a real vinyl isn't there, nothing pops up. A ring beside "Real" shows it, and the real crate names the reason (`waitsFor`, `PH_WAITS`). Short messages for other things can be swiped or tapped away.
 - Lock screen: three looks, a tap goes around them, and it stays on the last one. The tonearm plays and skips, so there are no buttons. The phone's status bar is hidden there, and a swipe down brings it. The battery is beside the date, as a little vinyl whose ring is the charge, without the percentage sideways. A swipe up or back shows the phone's own lock screen at once, without asking for the PIN. Ten minutes after the music stopped it is gone, also when the phone was asleep meanwhile (`longPaused`).
 - Unlocking with a finger or a face goes straight through to what was open, on any Android phone. It should feel as without Spinyl: the lock screen comes out of the dark, and is gone before it is seen if the phone is unlocked already.
 - Notifications are the phone's own. Spinyl doesn't read or draw them.
@@ -56,4 +57,5 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Why the lock screen stays away on a Galaxy S24 FE until the app is opened isn't known. Emulators recover from a quiet Spotify and from killing Spinyl. `Diary.kt` keeps what happened: hold the app's icon > Share report.
 - Spotify can keep a media session without a song. The lock screen keeps the last song then, and play goes out as the phone's play button.
 - With its screen off the phone sleeps between songs, and a search stops halfway. A new song keeps it awake until the page says that its vinyl is there (`stayAwake`, `test/app.mjs dark`).
+- Being connected doesn't mean that there is internet, and a server may never answer. Every request needs a time limit, and what failed is tried again by itself (`soonAgain`, `networkChanged`, `node test/app.mjs offline unreachable retries silent words`).
 - When Spotify plays on another device it answers late: a play right after a pause can get lost, and the old place comes back for a moment. `web/spotify.js` waits, asks again and lets the time glide (`insist`, `isOld`). `node test/app.mjs remote` plays that device.

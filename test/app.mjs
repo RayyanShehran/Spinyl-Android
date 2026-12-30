@@ -10,7 +10,7 @@ const visible = (o, s) => o.ui((s) => [...document.querySelectorAll(s)].some((e)
 const comes = async (o, s) => { for (let i = 0; i < 60; i++) { if (await visible(o, s)) return true; await o.wait(250); } return false; };
 const has = async (o, s, words) => { for (let i = 0; i < 40; i++) { if (words.test(await o.page.textContent(s))) return true; await o.wait(250); } return false; };
 const shot = (o, name) => process.env.SHOTS && o.page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
-const finish = async (o, name) => { ok(name + ": no errors", !o.errors.length, o.errors.join("\n")); await o.browser.close(); };
+const finish = async (o, name) => { const errors = o.errors.filter((e) => !o.expects?.test(e)); ok(name + ": no errors", !errors.length, errors.join("\n")); await o.browser.close(); };
 
 async function start() {
   const o = await open(undefined, { started: false, token: false });
@@ -478,7 +478,8 @@ async function network() {
   await o.wait(3000);
   ok("and nothing at all is loaded for it", !o.asked.length, o.asked.join(" "));
   await o.page.click(".choose");
-  ok("which the app explains", await has(o, ".toast", /Wi-Fi/));
+  await o.wait(1200); await o.page.click(".which button[value='0']");
+  ok("which the app explains, without a message in the way", (await has(o, ".nothing", /Wi-Fi/)) && !(await visible(o, ".toast")));
   await shot(o, "waits-for-wifi");
   await o.ui(() => Phone.back());
   await wifi(o, true);
@@ -605,6 +606,104 @@ async function leaving() {
   down = false;
   ok("and it is tried again by itself", await comes(p, ".app > .credit, .pick .credit"));
   await p.browser.close();
+}
+// No connection, one that doesn't work, and one that comes back
+const text = (o, s) => o.ui((s) => document.querySelector(s).textContent, s);
+const cut = async (o, hosts) => { const at = { down: true, how: (r) => r.abort() }; o.expects = /ERR_FAILED/; await o.page.route(hosts, (r) => (at.down ? at.how(r) : r.fallback())); return at; };
+const later = (o, hours) => o.ui((h) => { const now = Date.now.bind(Date), by = h * 3600e3; Date.now = () => now() + by; }, hours);
+const realCrate = async (o) => { await o.page.click(".choose"); await o.wait(1500); await o.page.click(".which button[value='0']"); await o.wait(900); };
+async function offline() {
+  const o = await open(), context = o.page.context();
+  await context.setOffline(true);
+  await o.play("a");
+  ok("offline a made-up vinyl spins", await comes(o, ".rec.now"));
+  await realCrate(o);
+  ok("and the real crate says why", /No internet/.test(await text(o, ".nothing")) && !(await visible(o, ".again")) && !(await visible(o, ".toast")), await text(o, ".nothing"));
+  await shot(o, "offline");
+  await context.setOffline(false);
+  ok("back online the real one comes by itself", await comes(o, ".pick .credit"));
+  await finish(o, "offline");
+}
+async function unreachable() {
+  // Seven hours later its photo has to be loaded again, and Discogs doesn't answer
+  const o = await open(); await o.play("a"); await comes(o, ".app > .credit"); await o.wait(4000); await o.play("b"); await o.wait(3000);
+  await later(o, 7);
+  const net = await cut(o, /api\.discogs|i\.discogs|cors-proxy/);
+  await o.play("a"); await o.wait(3500);
+  for (let i = 0; i < 40 && !((await visible(o, ".rec.now")) && (await o.ui(() => __realVinyl.ui.engine.getState().source)) === "made"); i++) await o.wait(250);
+  ok("a vinyl whose photo doesn't load gets a made-up one", (await visible(o, ".rec.now")) && (await o.ui(() => __realVinyl.ui.engine.getState().source)) === "made");
+  await realCrate(o);
+  ok("nothing pops up over the crates", !(await visible(o, ".toast")));
+  ok("the real crate says that it didn't load", (await has(o, ".nothing", /isn't answering/)) && (await comes(o, ".again")), await text(o, ".nothing"));
+  await shot(o, "did-not-load");
+  const says = async (what, words) => { ok(`${what} is named as the reason`, await has(o, ".nothing", words), await text(o, ".nothing")); };
+  await o.ui(() => Phone.setPhone({ online: false }));
+  await says("Wi-Fi without internet", /there's no internet/);
+  await o.ui(() => Phone.setPhone({ online: true }));
+  const answer = (status) => (r) => r.fulfill({ status, body: "{}", headers: { "access-control-allow-origin": "*" } });
+  o.expects = /ERR_FAILED|status of 4/;
+  net.how = answer(429); await o.page.click(".again"); await says("a busy Discogs", /busy/);
+  net.how = answer(401); await o.page.click(".again"); await says("a refused token", /token/);
+  net.how = (r) => r.abort(); await o.ui(() => dispatchEvent(new Event("online"))); await says("no answer", /isn't answering/); await comes(o, ".again");
+  net.down = false;
+  await o.page.click(".again");
+  let quick = false; for (let i = 0; i < 16 && !quick; i++) quick = (await visible(o, ".pick .credit")) || (await o.wait(250), false);
+  ok("Try again loads it", quick);
+  await finish(o, "unreachable");
+}
+async function retries() {
+  const o = await open(); await o.play("a"); await comes(o, ".app > .credit"); await o.wait(4000); await o.play("b"); await o.wait(3000);
+  await later(o, 7);
+  const net = await cut(o, /api\.discogs|i\.discogs|cors-proxy/);
+  await o.play("a"); await o.wait(3500); net.down = false;
+  let after = 0; while (!(await visible(o, ".app > .credit")) && after < 15) await o.wait(500), (after += 0.5);
+  ok("it is tried again by itself within seconds", after < 12, after);
+  // The record was taken off Discogs while it couldn't be reached
+  await o.play("b"); await o.wait(3000); await later(o, 7); net.down = true;
+  await o.play("a"); await o.wait(3500);
+  net.how = (r) => (/releases\/9/.test(r.request().url()) ? r.fulfill({ status: 404, body: "{}", headers: { "access-control-allow-origin": "*" } }) : r.fallback());
+  let ends = false; for (let i = 0; i < 60 && !ends; i++) ends = (await visible(o, ".app > .credit")) || (await o.wait(500), false);
+  ok("one that is gone from Discogs isn't waited for", ends);
+  await finish(o, "retries");
+}
+// Discogs takes the question and never answers
+async function silent() {
+  const o = await open(undefined, { black: false }), net = await cut(o, /api\.discogs|musicbrainz/); net.how = () => {};
+  await o.play("a");
+  ok("without any answer a made-up vinyl comes", await comes(o, ".rec.now"));
+  await realCrate(o);
+  ok("the crate says that it is looking", /Looking/.test(await text(o, ".nothing")), await text(o, ".nothing"));
+  let said = false; for (let i = 0; i < 90 && !said; i++) said = /isn't answering/.test(await text(o, ".nothing")) || (await o.wait(500), false);
+  ok("and gives up after a while", said, await text(o, ".nothing"));
+  net.down = false; await o.page.click(".again");
+  ok("then finds it once there is an answer", await comes(o, ".pick .credit"));
+  await finish(o, "silent");
+}
+async function words() {
+  const o = await open(), net = await cut(o, /lrclib/);
+  await o.play("a"); await comes(o, ".rec.now"); await o.wait(1500);
+  await o.page.click(".controls .words"); await o.wait(2500);
+  ok("lyrics that don't load say so", /isn't answering/.test(await text(o, ".none")), await text(o, ".none"));
+  await shot(o, "lyrics-did-not-load");
+  net.down = false; await o.ui(() => dispatchEvent(new Event("online")));
+  ok("and come by themselves once there is a connection", await comes(o, ".lyr.tall .words button"));
+  await finish(o, "words");
+}
+// A message can be put away: with a tap, up or to a side
+async function notes() {
+  const o = await open(); await o.play("a"); await comes(o, ".rec.now"); await o.wait(1500);
+  for (const mode of ["app", "lock"]) {
+    if (mode === "lock") await o.ui(() => Phone.setMode("lock", true)), await o.wait(1500);
+    for (const [name, x, y, goes] of [["a tap", 0, 0, true], ["a swipe up", 0, -50, true], ["a swipe to a side", 90, 0, true], ["a pull down", 0, 60, false]]) {
+      await o.ui(() => Phone.onNote("That photo can't be loaded right now. Try again in a moment.")); await o.wait(500);
+      const b = await o.ui(() => { const b = document.querySelector(".toast").getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      await o.page.mouse.move(...b); await o.page.mouse.down(); if (x || y) await o.page.mouse.move(b[0] + x, b[1] + y, { steps: 5 }); await o.page.mouse.up(); await o.wait(500);
+      ok(`${mode}: ${name} ${goes ? "puts a message away" : "leaves it"}`, (await visible(o, ".toast")) !== goes);
+      await o.ui(() => document.querySelector(".toast").classList.remove("on")); await o.wait(400);
+    }
+  }
+  ok("and nothing else happens", !(await last(o, "away")) && (await mode(o)).type.to === 0);
+  await finish(o, "notes");
 }
 // The cover comes after the song, and what was made of Spotify's icon for a missing one is gone
 async function covers() {
@@ -941,7 +1040,7 @@ async function drafts() {
   ok("and look like them", far.every(([, off]) => off < 0.5), JSON.stringify(far));
   await finish(o, "drafts");
 }
-const parts = { drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, dark, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
+const parts = { offline, unreachable, retries, silent, words, notes, drafts, many, remote, clock, early, tapping, skipping, covers, mixing, network, dark, sleeping, leaving, start, names, controls, upright: () => lock({ width: 360, height: 780 }, "upright"), sideways: () => lock({ width: 780, height: 360 }, "sideways"), slow, waiting, nothing };
 const some = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts); // node test/app.mjs controls names: only those
 await Promise.all(some.map((name) => parts[name]).map((f) => f().catch((e) => ok(f.name || "lock", false, e.message))));
 process.exitCode = bad ? 1 : 0;
