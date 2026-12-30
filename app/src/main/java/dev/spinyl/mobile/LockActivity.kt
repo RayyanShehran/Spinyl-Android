@@ -97,12 +97,14 @@ class LockActivity : HostActivity() {
     private val watching = Runnable { watch() }
     private val awake get() = getSystemService(PowerManager::class.java).isInteractive
     private var wokenAt = 0L
+    private var offAt = 0L
     private fun screenOff() {
         locked = false
         wokenAt = 0
+        offAt = SystemClock.uptimeMillis()
         if (!awake) darken()
         frame.removeCallbacks(watching)
-        for (wait in longArrayOf(300, 1500, 6000, 31000)) frame.postDelayed(watching, wait)
+        for (wait in longArrayOf(100, 1500, 6000, 31000)) frame.postDelayed(watching, wait)
     }
     /**
      * The screen turns on from black, and this one comes out of the dark in a moment. With a finger the phone is unlocked by then, and this one
@@ -129,9 +131,12 @@ class LockActivity : HostActivity() {
         if (mode != "lock" || isFinishing) return
         val guard = getSystemService(KeyguardManager::class.java)
         if (guard.isDeviceLocked) locked = true
-        if (!awake) return
+        // Turned on again at once, Android may not have stopped this one, and tells of the screen late
+        if (!awake) { if (SystemClock.uptimeMillis() - offAt < 3000) frame.postDelayed(watching, 50); return }
+        if (wokenAt == 0L) return woken()
         frame.removeCallbacks(watching)
-        if (guard.isDeviceSecure && !guard.isKeyguardLocked) return done()
+        // This one can be here a moment before the phone's own lock screen
+        if (guard.isDeviceSecure && !guard.isKeyguardLocked && (locked || SystemClock.uptimeMillis() - offAt > 1000)) return done()
         if (locked && !guard.isDeviceLocked && after == null) {
             locked = false
             unlock(again = { locked = true }) { } // the phone's own lock screen is still there, and goes without asking again

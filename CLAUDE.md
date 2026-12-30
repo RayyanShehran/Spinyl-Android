@@ -53,6 +53,7 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Spotify first gives a gray record icon in place of a new cover. `NowPlaying.kt` and `web/build.py` both recognize it, in the same way.
 - After an update Android connects the notification listener late, so `Player` reads the media session itself. Without the listener Spinyl sleeps a moment after it was left, and no lock screen opens: `NowPlaying` asks for it again (`renewSoon`).
 - While another device plays, Spotify can go quiet on the phone or start a second media session, and Android tells of neither. So `Player` follows all of its sessions, looks again when the screen changes (`look`), stops a song whose end is long past (`endedAt`) and holds on to Spotify's service (`keepAwake`), also with the screen off.
+- Android tells of the screen going off only once it is all the way off, and after a quick off and on only when it is on again: the phone's lock screen or the last app was seen first. So `Player` looks by itself while music plays (`glance`).
 - `MediaController.playbackState` says for a playing song that it was told just now, however long ago that was. Only `told`, from the callback, has the real time.
 - Why the lock screen stays away on a Galaxy S24 FE until the app is opened isn't known. Emulators recover from a quiet Spotify and from killing Spinyl. `Diary.kt` keeps what happened: hold the app's icon > Share report.
 - Spotify can keep a media session without a song. The lock screen keeps the last song then, and play goes out as the phone's play button.
