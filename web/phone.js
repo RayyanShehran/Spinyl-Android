@@ -66,15 +66,15 @@ function phLock(up, i, z, one) {
   } else if (i === 1) {
     // A column of its own: the clock, the name and the line are centered on each other
     const x = 554, s = (560 - 95.2) / 1.66, y = middle(tall + 78);
-    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [104, 66], cover: [36, middle(s), s], clock: [x, y, 200, z], song: [x, y + tall + 12, 19, 176, 1] });
+    Object.assign(L, { record: [36 + 0.66 * s, middle(s), s], pivot: [100, 8], cover: [36, middle(s), s], clock: [x, y, 200, z], song: [x, y + tall + 12, 19, 176, 1] });
   } else {
     const y = middle(tall + 48);
     Object.assign(L, { record: [-96, 30, 430], clock: [410, y, 330, z], name: [410, y + tall + 6] });
   }
   return L;
 }
-/* The same for the app: the record alone, with its cover, above the list of vinyls, and beside the lyrics */
-const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [60, 94, 240], under: [66, 238, 228], list: [14, 304, 332], settings: [-25, 604, 410], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
+/* The same for the app: the record alone, with its cover, above the list of vinyls, under the lyrics, and beside them */
+const PH_APP = { alone: [-92, 84, 372], middle: [29, 140, 302], cover: [60, 94, 240], under: [66, 238, 228], list: [14, 304, 332], settings: [-25, 604, 410], low: [7, 512, 326], edge: [-62, 20.5, 319], whole: [44, 34, 262] };
 
 /* The three colors that the app takes from an album's cover: a light one for its text and icons, a dark one to write on that, and a
  * very dark one for the sheets. `art` and `ground` are the pixels of the cover and of its blurred background. */
@@ -316,22 +316,26 @@ function createPhoneUI(engine) {
         <div class=step data-step=token><b>Find more records</b><span>Add a free Discogs token. Without it only the Cover Art Archive is searched, and far fewer albums have a photo there.</span><button>Add token</button></div>
         <button class=done>Start</button></div>
     </div>
-    <div class="stage lyr">
+    <div class="stage lyr tall">
+      <button class=vinyl aria-label="Close the lyrics"></button><div class="words large"></div><p class=none></p>
+      <div class=names><b class=title></b><span class=album></span></div>${phAround("tall")}
+    </div>
+    <div class="stage lyr wide">
       <button class=vinyl aria-label="Size of the vinyl"></button><div class="words large"></div><div class=words></div><p class=none></p>
-      <div class=names><b class=title></b><span class=album></span></div><button class=close aria-label="Close the lyrics">${phIcon("close", 20)}</button><a class=credit>Data provided by Discogs</a>
+      <div class=names><b class=title></b><span class=album></span></div><button class=leave aria-label="Close the lyrics">${phIcon("lyrics", 22)}</button>${phAround("wide")}
     </div>
     <div class="stage lock">
       <svg class=face width=${PH_CLOCK.width} height=${PH_CLOCK.height}></svg><div class=day>${PH_DAY}</div>
       ${["", " centered"].map((c) => `<div class="song${c}"><b class=title></b><span class='album artist'></span><div class=bar><i></i></div></div>`).join("")}
       <div class=name><b class=title></b><span class="album artist"></span></div>
       <button class=enter aria-label="Open Spinyl">${phIcon("player", 22)}</button>
-      ${phAround("lock")}<a class="credit beside">Data provided by Discogs</a>
+      ${phAround("lock")}
     </div>
     <div class=toast role=status></div>`;
   document.body.append(root);
   const $ = (s, from = root) => from.querySelector(s);
   const all = (s, from = root) => [...from.querySelectorAll(s)];
-  const [world, app, lyr, lock] = [".world", ".app", ".lyr", ".lock"].map((s) => $(s));
+  const [world, app, tall, lyr, lock] = [".world", ".app", ".tall", ".wide", ".lock"].map((s) => $(s));
   const [lastRec, nowRec] = all(".rec"), others = $(".others"), [lastCover, nowCover, lone] = all(".cover");
   const nowDisc = $(".disc", nowRec), lastCanvas = $("canvas", lastRec);
   const before = document.createElement("canvas"); // what the record showed until now, to fade from
@@ -393,7 +397,8 @@ function createPhoneUI(engine) {
   let sheet = null;
   let lyricsOn = false;
   let ready = 0; // while the lyrics or the main screen are drawn ahead, before they can be seen
-  const lyricsAre = (on) => { lyricsOn = on; lyr.inert = !on; app.inert = on; };
+  let side = 0; // 1 while the phone lies on its side, and the lyrics with it
+  const lyricsAre = (on) => { lyricsOn = on; tall.inert = !on || !!side; lyr.inert = !on || !side; app.inert = on; };
   lyricsAre(false);
   let type = { from: 0, to: 0, time: 0 }; // at: where everything was when another tap came on the way, and `seen` is how clearly its text was
   let song = null; // the one that plays
@@ -416,6 +421,7 @@ function createPhoneUI(engine) {
   jump("opening", 1);
   jump("slide", 1);
   jump("way", 1);
+  jump("side", 0);
   jump("place", 1);
 
   /* ---- the pose, from all the numbers ---- */
@@ -519,15 +525,15 @@ function createPhoneUI(engine) {
     return { z, k, record: phMix(two.record, one.record, k), clock: two.clock, tall: z * phMix(PH_CLOCK.height, PH_CLOCK.digit, k) + PH_CLOCK.day };
   }
   function poseApp(at, high) {
-    const [c, h, r] = [value("cover"), value("list"), value("lyrics")], beside = centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false);
-    const V = (box) => centered(box, true), cover = PH_APP.cover, [, y, s] = cover;
+    const [c, h, r, w] = [value("cover"), value("list"), value("lyrics"), value("side")], V = (box) => centered(box, true);
+    const beside = phMix(V(PH_APP.low), centered(phMix(PH_APP.edge, PH_APP.whole, value("whole")), false), w), cover = PH_APP.cover, [, y, s] = cover;
     const set = value("options"), on = c * (1 - h) * (1 - set), off = Math.max(PH_EASE(h * 2), PH_EASE(set * 2) * (1 - PH_EASE(value("clock") * 2 - 1))); // the arm is away while a vinyl is chosen and in the settings
     const record = phMix(phMix(phMix(phMix(phMix(phMix(V(PH_APP.alone), V(PH_APP.middle), value("middle")), V(PH_APP.under), c), V(pickBox(inUse(), 1)), h), V(PH_APP.settings), set), V(clockPose().record), value("clock")), beside, r), p = phMix(at, -0.3, off);
     return {
-      p, high, record, up: true, bare: r, half: phMix(180, 390, r), turn: 90 * r * value("way"), r, h, set, off,
+      p, high, record, up: true, bare: r * w, half: phMix(180, 390, r * w), turn: 90 * r * w * value("way"), r, w, h, set, off,
       pivot: phMix(phMix(PH_PIVOT, [98, 84], on), PH_PIVOT, r), angle: phMix(phMix(phArm(PH_PIVOT, p), phArm([98, 84], p), on), phArm(PH_PIVOT, p), r),
-      // Beside the lyrics and over the list there is no room for the cover, so it goes out again. Sideways the edge is further away.
-      cover: phMix([phMix(-510, -470 - s, r), y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
+      // With the lyrics and over the list there is no room for the cover, so it goes out again. Sideways the edge is further away.
+      cover: phMix([phMix(-510, -470 - s, r * w), y - 390, s], V(cover), on * (1 - r)), covered: on * (1 - r),
     };
   }
 
@@ -551,7 +557,7 @@ function createPhoneUI(engine) {
     const q = pose(), d = value("vinyl"), s = value("slide"), fade = value("photo");
     const scale = mode === "lock" && !up ? Math.min(innerWidth / 780, innerHeight / 360) : Math.min(innerWidth / 360, innerHeight / 780);
     world.style.transform = `rotate(${q.turn.toFixed(3)}deg) scale(${scale})`;
-    for (const [el, size] of [[app, "translate(-50%,-50%) "], [lock, "translate(-50%,-50%) "]]) el.style.transform = `${size}scale(${scale})`;
+    for (const el of [app, tall, lock]) el.style.transform = `translate(-50%,-50%) scale(${scale})`;
     lyr.style.transform = `translate(-50%,-50%) rotate(${90 * value("way")}deg) scale(${scale})`;
     // What is at the top goes further down where a camera would be over it
     const low = up ? Math.max(0, (topRoom - (innerHeight - 780 * scale) / 2) / scale - 42).toFixed(1) : "0";
@@ -710,7 +716,7 @@ function createPhoneUI(engine) {
     }
     return arriving;
   }
-  function drawApp({ r = 0, h = 0, set = 0, record }) {
+  function drawApp({ r = 0, w = 0, h = 0, set = 0, record }) {
     const upright = 1 - PH_EASE(r / 0.4), key = value("key"), clocks = value("clock"), later = (x) => PH_EASE((x - 0.5) * 2), first = (x) => 1 - PH_EASE(x * 2);
     // The words, and the main screen on the way back, are drawn before they can be seen. Drawn only then, they stopped everything for a moment.
     const early = (op, soon) => Math.max(op, soon || ready ? 0.004 : 0);
@@ -743,13 +749,21 @@ function createPhoneUI(engine) {
       all(".which button", app).forEach((b, c) => { b.style.opacity = (0.38 + 0.62 * close(c)).toFixed(3); });
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length || (onDisc && inUse().crate === c) ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
     }
-    show(lyr, early(PH_EASE((r - 0.6) / 0.4), r > 0));
+    // Each way of holding the phone has its own words. Those of the other one go before these come.
+    const read = PH_EASE((r - 0.6) / 0.4);
+    show(tall, early(read * (1 - PH_EASE(w / 0.4)), r > 0));
+    show(lyr, r > 0 ? Math.max(0.004, read * PH_EASE((w - 0.6) / 0.4)) : 0);
+    if (r > 0) {
+      const calm = still("lyrics", "side", "whole");
+      putAround($(".around", tall), record, AROUND.low, calm);
+      putAround($(".around", lyr), record, AROUND[moves.whole.to ? "whole" : "edge"], calm, false, false);
+    }
     // The lyrics are larger beside the big vinyl. On the way to the other size they go, and come back at their next place. The others are
     // drawn as well, too faint to be seen: drawn only then, they stopped the vinyl for a moment.
     const whole = value("whole"), there = running("whole") ? PH_EASE(Math.abs(2 * whole - 1) * 1.6 - 0.6).toFixed(3) : "1", edge = whole < 0.5;
     if (lyr.classList.contains("edge") !== edge) lyr.classList.toggle("edge", edge);
-    words.boxes.forEach((box, i) => {
-      const seen = edge === !i ? String(Math.max(0.004, there)) : "0.004", rest = box !== words.box;
+    words.boxes.slice(0, 2).forEach((box, i) => {
+      const seen = edge === !i ? String(Math.max(0.004, there)) : "0.004", rest = i !== moves.whole.to;
       if (box.style.opacity !== seen) box.style.opacity = seen;
       if (box.inert !== rest) box.inert = rest;
     });
@@ -757,15 +771,16 @@ function createPhoneUI(engine) {
   }
 
   /* ---- the link along the edge of the vinyl ---- */
-  // Where its middle is, in degrees clockwise from the right: with a name in one line, in two, and with "Nothing is playing". The arm
+  // Where its middle is, in degrees clockwise from the right: with a name in one line, in two, and with "Nothing is playing", then with
+  // the lyrics. On the lock screen there is one for each type, upright and sideways. The arm
   // never reaches it, wherever it is: waiting beside the vinyl, in the song or in the hand. Under a cover it is smaller, to stay clear of
   // that one's corner too.
-  const AROUND = { alone: [62, 62, 30], middle: [128, 150, 150], cover: [155, 155, 150] }, AROUND_LOCK = [146, 154, -70];
-  function putAround(el, [x, y, s], angle, calm = true, small = false) {
+  const AROUND = { alone: [62, 62, 30], middle: [128, 150, 150], cover: [155, 155, 150], low: -131, edge: -92, whole: 158 }, AROUND_LOCK = [[146, 154, -70], [138, 62, -92]];
+  function putAround(el, [x, y, s], angle, calm = true, small = false, tall = true) {
     el.classList.toggle("away", !calm); // it goes while the vinyl moves, and comes back where that stops
     if (!calm) return;
     el.classList.toggle("small", small);
-    const top = angle < 0, r = s / 2 + (top ? 7 : 15), [cx, cy] = [x + 180 + s / 2, y + 390 + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
+    const top = angle < 0, r = s / 2 + (top ? 7 : 15), [cx, cy] = [x + (tall ? 180 : 390) + s / 2, y + (tall ? 390 : 180) + s / 2], half = 70 / r, long = 80 / r; // the path is a little longer than the words, or a wider font loses a letter
     let middle = (angle * Math.PI) / 180;
     // On the left it stays on the screen
     if (middle > Math.PI / 2 && cx - r < 14) middle = Math.min(middle, Math.acos((14 - cx) / r) - half);
@@ -781,7 +796,7 @@ function createPhoneUI(engine) {
   function drawFrame(op, seen) {
     show($(".clock", app), op);
     if (op <= 0.004) return;
-    putAround($(".clock .around", app), seen, AROUND_LOCK[0], still("options", "clock"));
+    putAround($(".clock .around", app), seen, AROUND_LOCK[0][0], still("options", "clock"));
     const { z, k, record, clock: [, top], tall } = clockPose(), wide = Math.max(faceLong * z, dayLong) + 36, box = phClock(k >= 0.5);
     if (shownFace.dataset.one !== String(k >= 0.5)) drawClock();
     frameEl.style.transform = `translate(${(180 - wide / 2).toFixed(2)}px,${top - 14}px)`;
@@ -854,11 +869,7 @@ function createPhoneUI(engine) {
     });
     const [name, op, by] = b.name ? [b.name, come, 10 * (1 - e) * +(f !== t)] : a.name ? [a.name, out, 10 * e] : [];
     name ? put(nameEl, name[0], name[1] + by, up ? 360 : 330, op) : show(nameEl, 0);
-    // Sideways the link is below the song's name, which each type has somewhere else
-    if (up) return putAround($(".around", lock), record, AROUND_LOCK[t], f === t && still(), t === 1);
-    const credit = $(".beside", lock);
-    if (k > 0.5) credit.dataset.type = t;
-    credit.style.opacity = f === t ? "" : 0;
+    putAround($(".around", lock), record, AROUND_LOCK[+!up][t], f === t && still(), up && t === 1, up);
   }
   function next() {
     to((type.to + 1) % 3);
@@ -1342,16 +1353,16 @@ function createPhoneUI(engine) {
   }
 
   /* ---- lyrics ---- */
-  // Once in each size, so nothing has to be laid out and drawn on the way from one to the other
-  const words = { boxes: all(".words", lyr), get box() { return this.boxes[moves.whole.to]; }, none: $(".none", lyr), of: "", lines: [], at: -1, handsOff: 0 };
+  // Once in each size and for an upright phone, so nothing has to be laid out and drawn on the way from one to the other
+  const words = { boxes: [...all(".words", lyr), $(".words", tall)], get box() { return this.boxes[side ? moves.whole.to : 2]; }, nones: [$(".none", tall), $(".none", lyr)], say(text) { for (const el of this.nones) el.textContent = text; }, of: "", lines: [], at: -1, handsOff: 0 };
   async function readLyrics() {
     const uri = uriOf();
     if (words.of === uri && !words.failed) return;
     scroll = null;
     Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, failed: false });
     for (const box of words.boxes) box.replaceChildren();
-    words.none.textContent = "";
-    const waiting = setTimeout(() => { if (words.of === uri) words.none.textContent = "Looking for the lyrics…"; }, 600);
+    words.say("");
+    const waiting = setTimeout(() => { if (words.of === uri) words.say("Looking for the lyrics…"); }, 600);
     const found = await engine.getLyrics(uri);
     clearTimeout(waiting);
     if (words.of !== uri) return;
@@ -1362,7 +1373,7 @@ function createPhoneUI(engine) {
     const late = value("lyrics") > 0.4;
     while (late && running("lyrics")) await new Promise((done) => setTimeout(done, 50));
     if (words.of !== uri) return;
-    words.none.textContent = words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.";
+    words.say(words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.");
     for (const box of words.boxes) {
       box.append(...words.lines.map((l) => {
         const b = document.createElement("button");
@@ -1393,11 +1404,11 @@ function createPhoneUI(engine) {
     words.handsOff = 0;
     words.boxes.forEach((box, i) => {
       const line = lines[i][Math.max(0, n)];
-      box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - [143, 180][i], behavior: first || box !== words.box ? "instant" : "smooth" });
+      box.scrollTo({ top: line.offsetTop + line.offsetHeight / 2 - [143, 180, 176][i], behavior: first || box !== words.box ? "instant" : "smooth" });
     });
   }
   setInterval(() => { if (!document.hidden) follow(); }, 100);
-  /* A finger on the button for the lyrics, or on the one that closes them, is time enough to draw what comes next */
+  /* A finger on the button for the lyrics, or on the vinyl that closes them, is time enough to draw what comes next */
   function getReady() {
     clearTimeout(ready);
     ready = setTimeout(() => { ready = 0; draw(); }, 1500);
@@ -1411,9 +1422,9 @@ function createPhoneUI(engine) {
     follow();
     setTimeout(() => { for (const box of words.boxes) box.classList.remove("still"); }, 100);
   }
-  // Scrolled by hand here, as a WebView doesn't do it for something that is turned. Synced lyrics go back to the song a while after.
+  // Scrolled by hand here, also upright, as a WebView doesn't do it for something that is turned. Synced lyrics go back to the song a while after.
   let scroll = null; // { id, y, at, speed, moved }
-  const scrollY = (e) => (-e.clientX * Math.sign(value("way") || 1)) / Math.min(innerWidth / 360, innerHeight / 780);
+  const scrollY = (e) => (side ? -e.clientX * moves.way.to : e.clientY) / Math.min(innerWidth / 360, innerHeight / 780);
   const scrollTo = (top) => { words.box.scrollTo({ top, behavior: "instant" }); words.handsOff = performance.now() + 4000; };
   for (const box of words.boxes) box.addEventListener("pointerdown", (e) => { if (e.isPrimary) scroll = { id: e.pointerId, y: scrollY(e), top: words.box.scrollTop, at: e.timeStamp, speed: 0, moved: false }; });
   for (const box of words.boxes) box.addEventListener("pointermove", (e) => {
@@ -1455,18 +1466,21 @@ function createPhoneUI(engine) {
   for (const box of words.boxes) box.addEventListener("pointercancel", (e) => { if (scroll?.id === e.pointerId) scroll = null; });
   function setLyrics(on) {
     if (on === lyricsOn) return;
+    if (on) side = 0, value("lyrics") > 0 ? go("side", 0, 900) : jump("side", 0), closeAll(), getReady();
     lyricsAre(on);
-    if (on) closeAll(), jump("way", 1), getReady();
     go("lyrics", on ? 1 : 0, 1000);
     tellScreen();
   }
   $(".controls .words").addEventListener("click", () => setLyrics(true));
-  for (const b of [$(".controls .words"), $(".close", lyr)]) b.addEventListener("pointerdown", getReady);
-  $(".close", lyr).addEventListener("click", () => setLyrics(false));
-  /* A tap on the vinyl: the big one at the edge, or the whole one with smaller lyrics. Another tap on the way turns around from there. */
+  for (const b of [$(".controls .words"), $(".vinyl", tall), $(".leave", lyr)]) b.addEventListener("pointerdown", getReady);
+  // Upright a tap on the vinyl brings it back up, and the main screen with it
+  $(".vinyl", tall).addEventListener("click", (e) => { if (!e.detail || onRecord(e)) setLyrics(false); });
+  // Sideways the button that opened them is in the corner, lit, and closes them again
+  $(".leave", lyr).addEventListener("click", () => setLyrics(false));
+  /* A tap on the vinyl there: the big one at the edge, or the whole one with smaller lyrics. Another tap on the way turns around from there. */
   const lyrText = [$(".none", lyr), $(".names", lyr)];
   $(".vinyl", lyr).addEventListener("click", (e) => {
-    if ((e.detail && !onRecord(e)) || !lyricsOn || running("lyrics")) return;
+    if ((e.detail && !onRecord(e)) || !lyricsOn || running("lyrics") || running("side")) return;
     const whole = 1 - moves.whole.to;
     settings.set("phone-lyrics", whole ? "whole" : "edge");
     if (!running("whole")) return go("whole", whole, 900);
@@ -1812,18 +1826,22 @@ function createPhoneUI(engine) {
 
   /* ---- the lock screen under the finger: a tap for the next type, up for the phone's own lock screen ---- */
   let touch = null;
-  root.addEventListener("pointerdown", (e) => { if (mode === "lock" && e.isPrimary && !e.target.closest("button, a")) touch = { x: e.clientX, y: e.clientY, at: performance.now() }; });
+  root.addEventListener("pointerdown", (e) => { if (mode === "lock" && e.isPrimary && !e.target.closest("button")) touch = { x: e.clientX, y: e.clientY, at: performance.now(), link: !!e.target.closest("a") }; });
   // Nothing moves with the finger: as soon as it clearly goes up, the phone's own lock screen is there
   root.addEventListener("pointermove", (e) => {
     if (!touch) return;
     const up = touch.y - e.clientY;
-    if (up > 24 && up > 1.5 * Math.abs(e.clientX - touch.x)) (touch = null), phone.send("away");
+    if (up > 24 && up > 1.5 * Math.abs(e.clientX - touch.x)) {
+      if (touch.link) addEventListener("click", swallow, { capture: true, once: true }), setTimeout(() => removeEventListener("click", swallow, true), 1000); // it began on the link, which wasn't meant
+      touch = null;
+      phone.send("away");
+    }
   });
   root.addEventListener("pointerup", (e) => {
     if (!touch) return;
-    const moved = Math.hypot(e.clientX - touch.x, e.clientY - touch.y), time = performance.now() - touch.at;
+    const moved = Math.hypot(e.clientX - touch.x, e.clientY - touch.y), time = performance.now() - touch.at, { link } = touch;
     touch = null;
-    if (moved < 12 && time < 600 && onRecord(e)) next();
+    if (!link && moved < 12 && time < 600 && onRecord(e)) next();
   });
   root.addEventListener("pointercancel", () => { touch = null; });
 
@@ -2011,6 +2029,7 @@ function createPhoneUI(engine) {
       if (now !== mode) {
         closeAll();
         for (const name of ["list", "options", "clock", "key", "lyrics"]) jump(name, 0);
+        side = 0; jump("side", 0);
         if (carried) (carried = null), jump("photo", 1);
         lyricsAre(false);
       }
@@ -2030,8 +2049,16 @@ function createPhoneUI(engine) {
       if (lyricsOn) return setLyrics(false), true;
       return false;
     },
-    /* The phone lies on its other side: the lyrics turn with it */
-    tilt(flipped) { if (lyricsOn) go("way", flipped ? -1 : 1, 700); },
+    /* How the phone is held: 0 upright, 1 on its left side, -1 on its right. The lyrics turn with it. */
+    tilt(to) {
+      if (!lyricsOn || (to ? side && moves.way.to === to : !side)) return;
+      if (to) value("side") > 0 ? go("way", to, 700) : jump("way", to);
+      side = Math.abs(to);
+      scroll = null;
+      go("side", side, 900);
+      lyricsAre(true);
+      toLine();
+    },
   });
   // The screen comes on: whatever would still move is where it was going, and the arm is where the song is
   function arrive() {

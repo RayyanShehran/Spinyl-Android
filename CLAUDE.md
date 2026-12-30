@@ -38,7 +38,9 @@ Part names are at the end of `test/app.mjs`. The tests use made-up songs in a br
 - Unlocking with a finger or a face goes straight through to what was open, on any Android phone. It should feel as without Spinyl: the lock screen comes out of the dark, and is gone before it is seen if the phone is unlocked already.
 - Notifications are the phone's own. Spinyl doesn't read or draw them.
 - One color for the clock, text and icons everywhere. The first dot in Settings follows the album, the others never change. Where one can't be read, the background gets darker (`phColors`).
-- Only a tap on the vinyl or its cover changes the view. Lyrics turn the page sideways.
+- Only a tap on the vinyl or its cover changes the view.
+- Lyrics: the vinyl goes down and they are above it, and a tap on it closes them. They turn with the phone, inside the page (`tilt`). Sideways a tap on the vinyl changes its size, and the lit lyrics button in the corner closes them. There is no X.
+- The Discogs link curves along the vinyl's edge on every screen that shows one playing, clear of the arm (`AROUND`, `node test/arm.mjs link`).
 - A long song name gets smaller. The vinyl, its cover and the arm keep one place and size with every name.
 - Quick taps make one movement to the last target. The app moves at the lock screen's speed.
 - Settings are big words and dots, not Android's usual switches. The vinyl spins in the middle at the bottom, without its arm.
