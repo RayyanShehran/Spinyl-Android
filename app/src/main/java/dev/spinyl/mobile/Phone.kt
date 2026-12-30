@@ -27,6 +27,10 @@ object Phone {
     private fun free(network: NetworkCapabilities?) = network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
         (network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || network.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
 
+    /** Whether the connection really gets to the internet, as Android has checked: Wi-Fi without it, or one that asks to sign in first, doesn't */
+    private var online = false
+    private fun works(network: NetworkCapabilities?) = network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
     private var following = false
 
     /** For as long as the app runs */
@@ -34,11 +38,11 @@ object Phone {
         if (following) return
         following = true
         val manager = app.getSystemService(ConnectivityManager::class.java)
-        wifi = free(manager.getNetworkCapabilities(manager.activeNetwork))
+        manager.getNetworkCapabilities(manager.activeNetwork).let { wifi = free(it); online = works(it) }
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = now(free(capabilities))
-            override fun onLost(network: Network) = now(false)
-            private fun now(on: Boolean) { if (on != wifi) { wifi = on; Page.tellPhone() } }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = now(free(capabilities), works(capabilities))
+            override fun onLost(network: Network) = now(false, false)
+            private fun now(free: Boolean, works: Boolean) { if (free != wifi || works != online) { wifi = free; online = works; Page.tellPhone() } }
         }, Handler(Looper.getMainLooper()))
     }
 
@@ -54,6 +58,7 @@ object Phone {
             .put("overlay", Settings.canDrawOverlays(context))
             .put("lock", lock(context))
             .put("wifi", wifi)
+            .put("online", online)
             .put("brand", "${Build.MANUFACTURER} ${Build.BRAND}")
             .put("h24", DateFormat.is24HourFormat(context))
     }

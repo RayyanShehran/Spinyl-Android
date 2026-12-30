@@ -258,6 +258,14 @@ const PH_NOTICE = "This application uses Discogs' API but is not affiliated with
 const phAround = (name) => `<a class="credit around" aria-label="Data provided by Discogs"><svg width=360 height=780><path id=around-${name} /><text><textPath href="#around-${name}" startOffset="50%">Data provided by Discogs</textPath></text></svg></a>`;
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
+const PH_WAITS = {
+  offline: "No internet. The real vinyl loads once you're back online.",
+  wifi: "Waiting for Wi-Fi. You can allow any network in Settings.",
+  dead: "You're connected, but there's no internet. Spinyl keeps trying.",
+  busy: "Discogs is busy. Spinyl keeps trying.",
+  failed: "Discogs isn't answering. Spinyl keeps trying.",
+  token: "Discogs didn't accept your token. Add a new one in Settings.",
+};
 const PH_XIAOMI = /xiaomi|redmi|poco/i;
 function createPhoneUI(engine) {
   const player = Spicetify.Player;
@@ -286,9 +294,9 @@ function createPhoneUI(engine) {
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify to see its vinyl here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
       <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
-        <div class=which><button value=0>Real</button><button value=1>Made up</button></div>
+        <div class=which><button value=0>Real<i class=waits></i></button><button value=1>Made up</button></div>
         <p class=nothing></p><p class=nothing></p>
-        <button class=field aria-label="Use this vinyl"></button>
+        <button class=field aria-label="Use this vinyl"></button><button class=again>Try again</button>
         <div class=kinds></div><div class=tones role=group aria-label="Color of the vinyl"></div><a class=credit>Data provided by Discogs</a>
         <button class=find><i>${phIcon("find", 22)}</i>Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
       ${phAround("app")}
@@ -758,6 +766,7 @@ function createPhoneUI(engine) {
       if (field.ariaLabel !== label) field.ariaLabel = label;
       all(".which button", app).forEach((b, c) => { b.style.opacity = (0.38 + 0.62 * close(c)).toFixed(3); });
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length || (onDisc && inUse().crate === c) ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
+      show(again, ["dead", "busy", "failed"].includes(waits) ? +all(".nothing", app)[0].style.opacity : 0);
     }
     // Each way of holding the phone has its own words. Those of the other one go before these come.
     const read = PH_EASE((r - 0.6) / 0.4);
@@ -1367,23 +1376,27 @@ function createPhoneUI(engine) {
   const words = { boxes: [...all(".words", lyr), $(".words", tall)], get box() { return this.boxes[side ? moves.whole.to : 2]; }, nones: [$(".none", tall), $(".none", lyr)], say(text) { for (const el of this.nones) el.textContent = text; }, of: "", lines: [], at: -1, handsOff: 0 };
   async function readLyrics() {
     const uri = uriOf();
-    if (words.of === uri && !words.failed) return;
+    if (words.of === uri && (!words.failed || words.asking)) return;
+    const retry = words.of === uri; // what the screen says stays until there is an answer
+    clearTimeout(words.later);
     scroll = null;
-    Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, failed: false });
+    Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, asking: true });
     for (const box of words.boxes) box.replaceChildren();
-    words.say("");
-    const waiting = setTimeout(() => { if (words.of === uri) words.say("Looking for the lyrics…"); }, 600);
+    if (!retry) words.say("");
+    const waiting = retry ? 0 : setTimeout(() => { if (words.of === uri) words.say("Looking for the lyrics…"); }, 600);
     const found = await engine.getLyrics(uri);
     clearTimeout(waiting);
     if (words.of !== uri) return;
+    words.asking = false;
     words.failed = !found;
+    if (!found) words.later = setTimeout(() => { if (lyricsOn && !document.hidden) readLyrics(); }, 15e3);
     words.synced = !!found?.synced;
     words.lines = found?.lines || [];
     // Found in the middle of the movement, they come in after it
     const late = value("lyrics") > 0.4;
     while (late && running("lyrics")) await new Promise((done) => setTimeout(done, 50));
     if (words.of !== uri) return;
-    words.say(words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.");
+    words.say(words.lines.length ? "" : found ? "No lyrics found for this song." : !navigator.onLine ? "No internet. The lyrics load once you're back online." : phone.online === false ? PH_WAITS.dead : "The lyrics site isn't answering. Spinyl keeps trying.");
     for (const box of words.boxes) {
       box.append(...words.lines.map((l) => {
         const b = document.createElement("button");
@@ -1558,16 +1571,17 @@ function createPhoneUI(engine) {
   root.append(photo);
   $(".find").addEventListener("click", () => phone.send("open", engine.getState().find));
   $(".mine").addEventListener("click", () => { if (engine.getState().source !== "own") return photo.click(); closeAll(); engine.removeOwnPhoto(); });
-  let listOf = "", kindsOf = "";
+  let listOf = "", kindsOf = "", waits = ""; // why there is no real one yet, see waitsFor in web/build.py
+  const again = $(".again");
+  again.addEventListener("click", () => { engine.tryAgain(); fillList(); });
   const kindOfVinyl = (key, name, more) => ({ key, name, ...more });
   async function fillList(fresh, ahead) {
-    if (fresh && !ahead) engine.findBlack();
+    if (fresh && !ahead) engine.tryAgain(), engine.findBlack();
     const { records, now, searching, none } = engine.getRecords(), state = engine.getState(), album = song?.album, own = state.source === "own";
-    const key = [album, now, choices[pick]?.made, state.source, searching, none, maySearch(), navigator.onLine, ...records.map((r) => r.key + r.url.length)].join("|");
+    const key = [album, now, choices[pick]?.made, state.source, searching, none, engine.waitsFor(), ...records.map((r) => r.key + r.url.length)].join("|");
     if (key === listOf && !fresh) return;
     listOf = key;
     $(".mine").innerHTML = own ? `<i>${phIcon("close", 22)}</i>Remove photo` : `<i>${phIcon("photo", 22)}</i>My photo`;
-    if (fresh && !ahead && away && state.note) phone.onNote(state.note); // why a real one can't be shown right now
     const list = own
       ? [kindOfVinyl("own", "Your photo", { crate: 0, url: choices[pick].url })]
       : records.map((r) => {
@@ -1636,7 +1650,10 @@ function createPhoneUI(engine) {
     if (worn?.made) wornTone = +made0.split(":")[1] || 0;
     drawTones();
     $(".kinds").replaceChildren(...kinds.map((k) => k.text));
-    [none ? "No real vinyl found for this album" : maySearch() ? "Looking for real vinyls…" : navigator.onLine ? "Real vinyls of new albums load on Wi-Fi" : "Real vinyls of new albums load once you're online",
+    const missing = !own && !none && !inCrate(0).length;
+    waits = missing ? engine.waitsFor() : "";
+    $(".waits").dataset.for = missing ? waits || "loading" : "";
+    [none ? "No real vinyl found for this album" : PH_WAITS[waits] || (away?.from || choices.some((o) => !o.made) ? "Loading the real vinyl…" : "Looking for real vinyls…"),
       own ? "Remove your photo to choose one of these" : "Making them up from the cover…"].forEach((t, c) => { all(".nothing")[c].textContent = t; });
     // The one in front stays there when others are found
     for (const c of [0, 1]) {
@@ -2010,7 +2027,40 @@ function createPhoneUI(engine) {
   wearFont();
 
   /* ---- Android ---- */
-  let toastTimer = 0;
+  /* A short message. It follows the finger up or to a side and is gone from there, and a tap closes it too. */
+  const toast = $(".toast"), putToastAway = () => { clearTimeout(toastTimer); toast.classList.remove("on", "held"); };
+  let toastTimer = 0, flung = null; // { x, y, way: along which it goes }
+  toast.addEventListener("pointerdown", (e) => {
+    e.stopPropagation(); // not a swipe on the lock screen
+    if (!e.isPrimary) return;
+    toast.setPointerCapture(e.pointerId);
+    clearTimeout(toastTimer);
+    flung = { x: e.clientX, y: e.clientY, way: "", by: 0 };
+  });
+  toast.addEventListener("pointermove", (e) => {
+    const f = flung;
+    if (!f) return;
+    const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
+    if (!f.way && Math.hypot(dx, dy) < 6) return;
+    f.way ||= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    f.by = f.way === "x" ? dx : dy > 0 ? dy / 5 : dy; // down it hardly gives way
+    toast.classList.add("held");
+    toast.style.translate = f.way === "x" ? `${f.by}px 0` : `0 ${f.by}px`;
+  });
+  const letToastGo = (e, dropped) => {
+    const f = flung;
+    if (!f) return;
+    flung = null;
+    toast.classList.remove("held");
+    if (dropped && (!f.way || (f.way === "x" ? Math.abs(f.by) > 40 : f.by < -14))) {
+      if (f.way) toast.style.translate = f.way === "x" ? `${Math.sign(f.by) * innerWidth}px 0` : "0 -120px";
+      return putToastAway();
+    }
+    toast.style.translate = "";
+    toastTimer = setTimeout(putToastAway, 2500);
+  };
+  toast.addEventListener("pointerup", (e) => letToastGo(e, true));
+  toast.addEventListener("pointercancel", (e) => letToastGo(e, false));
   Object.assign(phone, {
     /* The fonts on the phone, one after the other, as some are large. Those without digits are left out. */
     async setFonts(list) {
@@ -2030,16 +2080,18 @@ function createPhoneUI(engine) {
     setRoom(room) { topRoom = room; resized(); },
     setBattery(level, charging) { battery = { level, charging }; drawDay(); drawClock(); draw(); },
     onNote(text) {
-      const el = $(".toast");
-      el.textContent = text;
-      el.classList.add("on");
+      toast.textContent = text;
+      toast.style.translate = "";
+      toast.classList.add("on");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove("on"), 4500);
+      toastTimer = setTimeout(putToastAway, 4500);
     },
     /* What Android allows and how the phone is set: see Page.kt */
     setPhone(now) {
       has = { ...has, ...now };
-      if ("wifi" in now && now.wifi !== phone.wifi) { phone.wifi = now.wifi; engine.networkChanged(); if (sheet === "list") fillList(); }
+      const changed = ["wifi", "online"].some((k) => k in now && now[k] !== phone[k]);
+      for (const k of ["wifi", "online"]) if (k in now) phone[k] = now[k];
+      if (changed) networkChanged();
       guessClock();
       drawOptions();
       drawSetup();
@@ -2094,6 +2146,13 @@ function createPhoneUI(engine) {
     lift.time = 0;
     lift.at = armTo();
   }
+  function networkChanged() {
+    engine.networkChanged();
+    if (sheet === "list") fillList();
+    if (words.failed) lyricsOn ? readLyrics() : (words.of = "");
+  }
+  // Android tells of Wi-Fi and of a connection that works, the page itself of having none at all
+  for (const event of ["online", "offline"]) addEventListener(event, networkChanged);
   function resized() {
     up = innerHeight >= innerWidth;
     draw();

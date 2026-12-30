@@ -22,25 +22,52 @@ js = swap(js, 'ui = createSpinylUI(engine);', 'ui = createPhoneUI(engine);')
 js = swap(js, 'let blanks = 0, lastLog = null;', '''const maySearch = () => navigator.onLine && (ls.get("phone-search") === "any" || window.Phone.wifi !== false);
   // The connection or that setting has changed. A search that hasn't found anything yet stops, one that has may finish.
   function networkChanged() {
-    if (maySearch()) return void setTimeout(comeBack, 1000);
+    misses = 0; for (const o of choices) o.failed = false;
+    if (navigator.onLine) setTimeout(comeBack, 1000); // a photo that is known may use any connection
+    if (maySearch()) return;
     for (const [id, q] of searches) if (!q.got.length) { q.stop = true; searches.delete(id); if (id === song?.id && !choices.some(o => !o.made)) update(true); }
   }
+  // What didn't load is tried again after 8 and 20 seconds, and then once a minute, by the timer that looks for old photos
+  let misses = 0, missedBy = "", missedFor = ""; // missedFor: what the last error said
+  function soonAgain(o) {
+    if (missedBy !== song?.id) { missedBy = song?.id; misses = 0; }
+    const wait = [8e3, 20e3][misses++]; if (wait) setTimeout(() => { if (away === o) comeBack().then(() => { if (away === o) soonAgain(o); }); }, wait);
+  }
+  function tryAgain() { misses = 0; for (const o of choices) o.failed = false; comeBack(); text(); }
+  // Why the real vinyl isn't there: "offline", "wifi" (new albums wait for it), "token", "dead" (connected, but not to the internet),
+  // "busy" or "failed" (Discogs), or "" while it is still being loaded
+  function waitsFor() {
+    const known = !!away?.from || choices.some(o => !o.made && !o.own);
+    if (!navigator.onLine) return "offline";
+    if (!known && !maySearch()) return "wifi";
+    if (filling || away?.loading || searches.has(song?.id)) return "";
+    if (missedFor === "badtoken") return "token";
+    if (!away && !choices.some(o => o.failed && !o.url)) return "";
+    return window.Phone.online === false ? "dead" : missedFor === "busy" ? "busy" : "failed";
+  }
   let blanks = 0, lastLog = null;''')
+# Discogs that never answers would keep a search waiting for minutes, and a release that was taken off Discogs isn't one that may still load
+js = swap(js, 'const r = await fetch(`https://api.discogs.com${path}?${new URLSearchParams({ ...params, token })}`);', 'const r = await fetch(`https://api.discogs.com${path}?${new URLSearchParams({ ...params, token })}`, { signal: AbortSignal.timeout(15e3) });')
+js = swap(js, 'if (!r.ok) throw new Error("discogs"); return r.json();', 'if (!r.ok) throw new Error(r.status === 404 ? "gone" : "discogs"); return r.json();')
+js = swap(js, 'away = o; await showMade(s, alive, real);', 'away = o; missedFor = e.message; soonAgain(o); await showMade(s, alive, real);')
+js = swap(js, 'if (away === o) update(true); } catch {} }', 'if (away === o) update(true); } catch (e) { if (away === o) missedFor = e.message, e.message === "gone" ? update(true) : text(); } }')
+js = swap(js, 'renew(o).catch(() => { o.failed = true; })', 'renew(o).catch(e => { o.failed = true; missedFor = e.message; setTimeout(text); })')
 js = swap(js, 'if (kept && (!kept.old || !navigator.onLine ||', 'if (kept && (!kept.old || !maySearch() ||')
 js = swap(js, 'if (kept.old && navigator.onLine) setTimeout(() => { if (alive()) lookUp(s); }, 10e3);', 'if (kept.old && maySearch()) setTimeout(() => { if (alive() && maySearch()) lookUp(s); }, 10e3);')
 js = swap(js, 'if (!navigator.onLine || LEFT_OUT.includes("photos")) { away = {};', 'if (!maySearch() || LEFT_OUT.includes("photos")) { away = {};')
 js = swap(js, 'if (!o || !navigator.onLine || o.loading) return;', 'if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return;')
 js = swap(js, 'if (!k || k.old) { if (searches.size) return true; lookUp(s); return true; }', 'if ((!k || k.old) && maySearch()) { if (searches.size) return true; lookUp(s); return true; } if (!k) return false;')
-js = swap(js, 'c?.made && away ? "The photo of', 'c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of')
 # Whether an album has no real vinyl is only known after a whole search. One that failed, as right after the Wi-Fi comes back, is tried again.
 js = swap(js, 'const searches = new Map();', 'const searches = new Map(), noReal = new Set();')
 js = swap(js, 'if (off || !real.length) { showMade(s, alive, real); return lookAhead(); }', 'if (!real.length) noReal.add(s.id); if (off || !real.length) { showMade(s, alive, real); return lookAhead(); }')
 js = swap(js, 'else await showMade(s, alive);\n    } catch (e)', 'else { noReal.add(s.id); await showMade(s, alive); }\n    } catch (e)')
 js = swap(js, 'if (e.message === "badtoken") tell(note, true); if (!choices[pick]?.url) takeOff(); text(); }', '''if (e.message === "badtoken") tell(note, true);
-      else { away = {}; const o = away; if (e.message !== "busy") setTimeout(() => { if (alive() && away === o) comeBack(); }, 8e3); } // and once a minute after that
-      if (!choices[pick]?.url) { takeOff(); if (away) return void showMade(s, alive).catch(() => {}); } text(); }''')
+      else { away = {}; if (e.message !== "busy") soonAgain(away); }
+      if (!choices[pick]?.url) { takeOff(); return void showMade(s, alive).catch(() => {}); } text(); }''')
+js = swap(js, 'if (!alive()) return;\n      note = {', 'if (!alive()) return; missedFor = e.message;\n      note = {')
+js = swap(js, 'song = s; away = null;', 'song = s; away = null; missedFor = "";')
 js = swap(js, "Couldn't reach Discogs. Skip back to this song to try again.", "Couldn't reach Discogs. Trying again in a moment.")
-js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, getVersion: () => VERSION,')
+js = swap(js, 'getVersion: () => VERSION,', 'networkChanged, tryAgain, waitsFor, getVersion: () => VERSION,')
 # A made-up vinyl fills in sooner than on the desktop, also while a real one in better colors is still looked for.
 js = swap(js, 'const MEANWHILE = 5000;', 'const MEANWHILE = 2000;')
 js = swap(js, 'setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);', '''setTimeout(() => { if (!found && alive() && !choices.length) showMade(s, () => alive() && !found); }, MEANWHILE);

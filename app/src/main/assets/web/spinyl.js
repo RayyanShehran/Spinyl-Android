@@ -7,7 +7,7 @@
   if (!S || !S.Player || !S.Player.data || !S.Platform || !document.body) { setTimeout(spinyl, 300); return; }
   if (window.__realVinyl) return;
 
-  const VERSION = "bfb5905";
+  const VERSION = "9f556d8";
   const LEFT_OUT = ""; // only tools/memory-test.ps1 fills this in: parts that stay off, to see what each one costs
   // The add-on was called Real Vinyl at first. Its stored settings and records keep that name, so nothing is lost, and so does the
   // mark on the page, so an old copy and a new one never run together.
@@ -408,9 +408,9 @@
     const token = ls.get("token"); if (!token) throw new Error("token");
     for (;;) { while (calls.length && performance.now() - calls[0] > 61e3) calls.shift(); if (calls.length < 54) break; await new Promise(r => setTimeout(r, 500)); }
     calls.push(performance.now());
-    const r = await fetch(`https://api.discogs.com${path}?${new URLSearchParams({ ...params, token })}`);
+    const r = await fetch(`https://api.discogs.com${path}?${new URLSearchParams({ ...params, token })}`, { signal: AbortSignal.timeout(15e3) });
     if (r.status === 401) throw new Error("badtoken"); if (r.status === 429) throw new Error("busy");
-    if (!r.ok) throw new Error("discogs"); return r.json();
+    if (!r.ok) throw new Error(r.status === 404 ? "gone" : "discogs"); return r.json();
   }
   // Several photos of one pressing take one request. asked: when Discogs was, as its photos may be shown for six hours from then.
   const releases = new Map();
@@ -1161,17 +1161,37 @@
       if (e.message === "gone") { // no longer on Discogs
         kept.list = real.filter(c => c !== o); kept.pick = 0; for (const k of ["mine2:", "pick10:"]) if (await load(k + s.id) + "" === o.from + "") await drop(k + s.id);
         await (kept.list.length ? keep(s.id, kept) : dropKept(keptAs(s.id))); if (alive()) update(true); return; }
-      away = o; await showMade(s, alive, real); if (alive() && e.message === "badtoken") { note = "Discogs didn't accept that token. Paste a new one under Discogs token."; tell(note, true); text(); }
+      away = o; missedFor = e.message; soonAgain(o); await showMade(s, alive, real); if (alive() && e.message === "badtoken") { note = "Discogs didn't accept that token. Paste a new one under Discogs token."; tell(note, true); text(); }
     } finally { clearTimeout(timer); }
   }
   // Back again: loads the photo first, so that nothing blinks if it still doesn't work
-  async function comeBack() { const o = away; if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return; try { if (o.from) { await renew(o); if (away === o) { const k = await recall(song.id), c = k?.list.find(c => c.from + "" === o.from + ""); if (c) { Object.assign(c, { url: o.url, at: o.at, px: o.px, link: o.link }); await keep(song.id, k); } } } if (away === o) update(true); } catch {} }
+  async function comeBack() { const o = away; if (!o || !navigator.onLine || o.loading || (!o.from && !maySearch())) return; try { if (o.from) { await renew(o); if (away === o) { const k = await recall(song.id), c = k?.list.find(c => c.from + "" === o.from + ""); if (c) { Object.assign(c, { url: o.url, at: o.at, px: o.px, link: o.link }); await keep(song.id, k); } } } if (away === o) update(true); } catch (e) { if (away === o) missedFor = e.message, e.message === "gone" ? update(true) : text(); } }
   addEventListener("online", () => setTimeout(comeBack, 1500));
   const maySearch = () => navigator.onLine && (ls.get("phone-search") === "any" || window.Phone.wifi !== false);
   // The connection or that setting has changed. A search that hasn't found anything yet stops, one that has may finish.
   function networkChanged() {
-    if (maySearch()) return void setTimeout(comeBack, 1000);
+    misses = 0; for (const o of choices) o.failed = false;
+    if (navigator.onLine) setTimeout(comeBack, 1000); // a photo that is known may use any connection
+    if (maySearch()) return;
     for (const [id, q] of searches) if (!q.got.length) { q.stop = true; searches.delete(id); if (id === song?.id && !choices.some(o => !o.made)) update(true); }
+  }
+  // What didn't load is tried again after 8 and 20 seconds, and then once a minute, by the timer that looks for old photos
+  let misses = 0, missedBy = "", missedFor = ""; // missedFor: what the last error said
+  function soonAgain(o) {
+    if (missedBy !== song?.id) { missedBy = song?.id; misses = 0; }
+    const wait = [8e3, 20e3][misses++]; if (wait) setTimeout(() => { if (away === o) comeBack().then(() => { if (away === o) soonAgain(o); }); }, wait);
+  }
+  function tryAgain() { misses = 0; for (const o of choices) o.failed = false; comeBack(); text(); }
+  // Why the real vinyl isn't there: "offline", "wifi" (new albums wait for it), "token", "dead" (connected, but not to the internet),
+  // "busy" or "failed" (Discogs), or "" while it is still being loaded
+  function waitsFor() {
+    const known = !!away?.from || choices.some(o => !o.made && !o.own);
+    if (!navigator.onLine) return "offline";
+    if (!known && !maySearch()) return "wifi";
+    if (filling || away?.loading || searches.has(song?.id)) return "";
+    if (missedFor === "badtoken") return "token";
+    if (!away && !choices.some(o => o.failed && !o.url)) return "";
+    return window.Phone.online === false ? "dead" : missedFor === "busy" ? "busy" : "failed";
   }
   async function artOf(s) {
     for (let i = 0; i < 24 && !s.art; i++) { const now = readSong(); if (now?.id !== s.id) return; if (now.art) s.art = now.art; else await new Promise(r => setTimeout(r, 250)); }
@@ -1211,7 +1231,7 @@
     const left = song && shelf.get(song.id); if (left?.c === choices[pick] && left) Object.assign(left, { choices, foundAt, whole: !searches.has(song.id) && !away });
     if (force) { shelf.get(s.id)?.picture.close(); shelf.delete(s.id); }
     if (s.id !== song?.id || !force) countPlay(s);
-    song = s; away = null; const mine = ++job, alive = () => mine === job;
+    song = s; away = null; missedFor = ""; const mine = ++job, alive = () => mine === job;
     for (const [id, q] of searches) if (id !== s.id) { q.stop = true; searches.delete(id); }
     await (withoutIcons ||= dropPlaceholders().catch(() => {})); if (!force && await unshelve(s, alive)) return; if (!alive()) return; const own = await load("own:" + s.id); if (!alive()) return;
     pick = 0;
@@ -1251,10 +1271,10 @@
       if (list.length) { pick = Math.max(0, pick && list.findIndex(c => c.url === now)); if (list[pick].url === now) text(); else showChoice(); }
       else if (doubtful(s) && !again.has(s.id)) { again.add(s.id); if (!choices.length) takeOff(), showNone("Some photos didn't load. Trying again in a moment."); setTimeout(() => { if (alive()) update(true); }, 20e3); }
       else { noReal.add(s.id); await showMade(s, alive); }
-    } catch (e) { if (!alive()) return;
+    } catch (e) { if (!alive()) return; missedFor = e.message;
       note = { badtoken: "Discogs didn't accept that token. Paste a new one under Discogs token.", busy: "Discogs is busy. Skip back to this song in a minute." }[e.message] || "Couldn't reach Discogs. Trying again in a moment."; remember(s, [], lastLog, `search failed: ${e.message}`); if (e.message === "badtoken") tell(note, true);
-      else { away = {}; const o = away; if (e.message !== "busy") setTimeout(() => { if (alive() && away === o) comeBack(); }, 8e3); } // and once a minute after that
-      if (!choices[pick]?.url) { takeOff(); if (away) return void showMade(s, alive).catch(() => {}); } text(); }
+      else { away = {}; if (e.message !== "busy") soonAgain(away); }
+      if (!choices[pick]?.url) { takeOff(); return void showMade(s, alive).catch(() => {}); } text(); }
   }
 
   async function useOwn(f) {
@@ -1307,7 +1327,7 @@
   let filling = 0;
   function fill() { const id = song?.id, list = choices;
     for (const o of list) if (!o.made && !o.own && !o.url && !o.failed && !o.loading && filling < 3) { filling++;
-      renew(o).catch(() => { o.failed = true; }).finally(() => { filling--; if (!filling && song?.id === id && choices === list && !searches.has(id) && !choices.some(o => o.own)) { const real = list.filter(o => !o.made); keep(id, { at: foundAt, list: real, pick: Math.max(0, real.indexOf(choices[pick])) }); } }); } }
+      renew(o).catch(e => { o.failed = true; missedFor = e.message; setTimeout(text); }).finally(() => { filling--; if (!filling && song?.id === id && choices === list && !searches.has(id) && !choices.some(o => o.own)) { const real = list.filter(o => !o.made); keep(id, { at: foundAt, list: real, pick: Math.max(0, real.indexOf(choices[pick])) }); } }); } }
 
   // ---------- motion ----------
   const SPIN = 80; // degrees a second. A real record does 200, which looks hectic at this size
@@ -2371,6 +2391,14 @@ const PH_NOTICE = "This application uses Discogs' API but is not affiliated with
 const phAround = (name) => `<a class="credit around" aria-label="Data provided by Discogs"><svg width=360 height=780><path id=around-${name} /><text><textPath href="#around-${name}" startOffset="50%">Data provided by Discogs</textPath></text></svg></a>`;
 const phTime = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
+const PH_WAITS = {
+  offline: "No internet. The real vinyl loads once you're back online.",
+  wifi: "Waiting for Wi-Fi. You can allow any network in Settings.",
+  dead: "You're connected, but there's no internet. Spinyl keeps trying.",
+  busy: "Discogs is busy. Spinyl keeps trying.",
+  failed: "Discogs isn't answering. Spinyl keeps trying.",
+  token: "Discogs didn't accept your token. Add a new one in Settings.",
+};
 const PH_XIAOMI = /xiaomi|redmi|poco/i;
 function createPhoneUI(engine) {
   const player = Spicetify.Player;
@@ -2399,9 +2427,9 @@ function createPhoneUI(engine) {
       </div>
       <div class=empty><b>Nothing is playing</b><span>Play something in Spotify to see its vinyl here.</span><button class=open>Open Spotify ${phIcon("out", 16)}</button></div>
       <div class="page pick" role=dialog aria-label="Choose vinyl"><h2>Choose vinyl</h2>
-        <div class=which><button value=0>Real</button><button value=1>Made up</button></div>
+        <div class=which><button value=0>Real<i class=waits></i></button><button value=1>Made up</button></div>
         <p class=nothing></p><p class=nothing></p>
-        <button class=field aria-label="Use this vinyl"></button>
+        <button class=field aria-label="Use this vinyl"></button><button class=again>Try again</button>
         <div class=kinds></div><div class=tones role=group aria-label="Color of the vinyl"></div><a class=credit>Data provided by Discogs</a>
         <button class=find><i>${phIcon("find", 22)}</i>Find a photo</button><button class=mine></button><button class=close aria-label=Close>${phIcon("close", 26)}</button></div>
       ${phAround("app")}
@@ -2871,6 +2899,7 @@ function createPhoneUI(engine) {
       if (field.ariaLabel !== label) field.ariaLabel = label;
       all(".which button", app).forEach((b, c) => { b.style.opacity = (0.38 + 0.62 * close(c)).toFixed(3); });
       all(".nothing", app).forEach((el, c) => { show(el, inCrate(c).length || (onDisc && inUse().crate === c) ? 0 : close(c)); el.style.transform = `translateX(${aside(c).toFixed(2)}px)`; });
+      show(again, ["dead", "busy", "failed"].includes(waits) ? +all(".nothing", app)[0].style.opacity : 0);
     }
     // Each way of holding the phone has its own words. Those of the other one go before these come.
     const read = PH_EASE((r - 0.6) / 0.4);
@@ -3480,23 +3509,27 @@ function createPhoneUI(engine) {
   const words = { boxes: [...all(".words", lyr), $(".words", tall)], get box() { return this.boxes[side ? moves.whole.to : 2]; }, nones: [$(".none", tall), $(".none", lyr)], say(text) { for (const el of this.nones) el.textContent = text; }, of: "", lines: [], at: -1, handsOff: 0 };
   async function readLyrics() {
     const uri = uriOf();
-    if (words.of === uri && !words.failed) return;
+    if (words.of === uri && (!words.failed || words.asking)) return;
+    const retry = words.of === uri; // what the screen says stays until there is an answer
+    clearTimeout(words.later);
     scroll = null;
-    Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, failed: false });
+    Object.assign(words, { handsOff: 0, of: uri, lines: [], at: -1, synced: false, asking: true });
     for (const box of words.boxes) box.replaceChildren();
-    words.say("");
-    const waiting = setTimeout(() => { if (words.of === uri) words.say("Looking for the lyrics…"); }, 600);
+    if (!retry) words.say("");
+    const waiting = retry ? 0 : setTimeout(() => { if (words.of === uri) words.say("Looking for the lyrics…"); }, 600);
     const found = await engine.getLyrics(uri);
     clearTimeout(waiting);
     if (words.of !== uri) return;
+    words.asking = false;
     words.failed = !found;
+    if (!found) words.later = setTimeout(() => { if (lyricsOn && !document.hidden) readLyrics(); }, 15e3);
     words.synced = !!found?.synced;
     words.lines = found?.lines || [];
     // Found in the middle of the movement, they come in after it
     const late = value("lyrics") > 0.4;
     while (late && running("lyrics")) await new Promise((done) => setTimeout(done, 50));
     if (words.of !== uri) return;
-    words.say(words.lines.length ? "" : found ? "No lyrics found for this song." : "The lyrics can't be loaded right now.");
+    words.say(words.lines.length ? "" : found ? "No lyrics found for this song." : !navigator.onLine ? "No internet. The lyrics load once you're back online." : phone.online === false ? PH_WAITS.dead : "The lyrics site isn't answering. Spinyl keeps trying.");
     for (const box of words.boxes) {
       box.append(...words.lines.map((l) => {
         const b = document.createElement("button");
@@ -3671,16 +3704,17 @@ function createPhoneUI(engine) {
   root.append(photo);
   $(".find").addEventListener("click", () => phone.send("open", engine.getState().find));
   $(".mine").addEventListener("click", () => { if (engine.getState().source !== "own") return photo.click(); closeAll(); engine.removeOwnPhoto(); });
-  let listOf = "", kindsOf = "";
+  let listOf = "", kindsOf = "", waits = ""; // why there is no real one yet, see waitsFor in web/build.py
+  const again = $(".again");
+  again.addEventListener("click", () => { engine.tryAgain(); fillList(); });
   const kindOfVinyl = (key, name, more) => ({ key, name, ...more });
   async function fillList(fresh, ahead) {
-    if (fresh && !ahead) engine.findBlack();
+    if (fresh && !ahead) engine.tryAgain(), engine.findBlack();
     const { records, now, searching, none } = engine.getRecords(), state = engine.getState(), album = song?.album, own = state.source === "own";
-    const key = [album, now, choices[pick]?.made, state.source, searching, none, maySearch(), navigator.onLine, ...records.map((r) => r.key + r.url.length)].join("|");
+    const key = [album, now, choices[pick]?.made, state.source, searching, none, engine.waitsFor(), ...records.map((r) => r.key + r.url.length)].join("|");
     if (key === listOf && !fresh) return;
     listOf = key;
     $(".mine").innerHTML = own ? `<i>${phIcon("close", 22)}</i>Remove photo` : `<i>${phIcon("photo", 22)}</i>My photo`;
-    if (fresh && !ahead && away && state.note) phone.onNote(state.note); // why a real one can't be shown right now
     const list = own
       ? [kindOfVinyl("own", "Your photo", { crate: 0, url: choices[pick].url })]
       : records.map((r) => {
@@ -3749,7 +3783,10 @@ function createPhoneUI(engine) {
     if (worn?.made) wornTone = +made0.split(":")[1] || 0;
     drawTones();
     $(".kinds").replaceChildren(...kinds.map((k) => k.text));
-    [none ? "No real vinyl found for this album" : maySearch() ? "Looking for real vinyls…" : navigator.onLine ? "Real vinyls of new albums load on Wi-Fi" : "Real vinyls of new albums load once you're online",
+    const missing = !own && !none && !inCrate(0).length;
+    waits = missing ? engine.waitsFor() : "";
+    $(".waits").dataset.for = missing ? waits || "loading" : "";
+    [none ? "No real vinyl found for this album" : PH_WAITS[waits] || (away?.from || choices.some((o) => !o.made) ? "Loading the real vinyl…" : "Looking for real vinyls…"),
       own ? "Remove your photo to choose one of these" : "Making them up from the cover…"].forEach((t, c) => { all(".nothing")[c].textContent = t; });
     // The one in front stays there when others are found
     for (const c of [0, 1]) {
@@ -4123,7 +4160,40 @@ function createPhoneUI(engine) {
   wearFont();
 
   /* ---- Android ---- */
-  let toastTimer = 0;
+  /* A short message. It follows the finger up or to a side and is gone from there, and a tap closes it too. */
+  const toast = $(".toast"), putToastAway = () => { clearTimeout(toastTimer); toast.classList.remove("on", "held"); };
+  let toastTimer = 0, flung = null; // { x, y, way: along which it goes }
+  toast.addEventListener("pointerdown", (e) => {
+    e.stopPropagation(); // not a swipe on the lock screen
+    if (!e.isPrimary) return;
+    toast.setPointerCapture(e.pointerId);
+    clearTimeout(toastTimer);
+    flung = { x: e.clientX, y: e.clientY, way: "", by: 0 };
+  });
+  toast.addEventListener("pointermove", (e) => {
+    const f = flung;
+    if (!f) return;
+    const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
+    if (!f.way && Math.hypot(dx, dy) < 6) return;
+    f.way ||= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    f.by = f.way === "x" ? dx : dy > 0 ? dy / 5 : dy; // down it hardly gives way
+    toast.classList.add("held");
+    toast.style.translate = f.way === "x" ? `${f.by}px 0` : `0 ${f.by}px`;
+  });
+  const letToastGo = (e, dropped) => {
+    const f = flung;
+    if (!f) return;
+    flung = null;
+    toast.classList.remove("held");
+    if (dropped && (!f.way || (f.way === "x" ? Math.abs(f.by) > 40 : f.by < -14))) {
+      if (f.way) toast.style.translate = f.way === "x" ? `${Math.sign(f.by) * innerWidth}px 0` : "0 -120px";
+      return putToastAway();
+    }
+    toast.style.translate = "";
+    toastTimer = setTimeout(putToastAway, 2500);
+  };
+  toast.addEventListener("pointerup", (e) => letToastGo(e, true));
+  toast.addEventListener("pointercancel", (e) => letToastGo(e, false));
   Object.assign(phone, {
     /* The fonts on the phone, one after the other, as some are large. Those without digits are left out. */
     async setFonts(list) {
@@ -4143,16 +4213,18 @@ function createPhoneUI(engine) {
     setRoom(room) { topRoom = room; resized(); },
     setBattery(level, charging) { battery = { level, charging }; drawDay(); drawClock(); draw(); },
     onNote(text) {
-      const el = $(".toast");
-      el.textContent = text;
-      el.classList.add("on");
+      toast.textContent = text;
+      toast.style.translate = "";
+      toast.classList.add("on");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove("on"), 4500);
+      toastTimer = setTimeout(putToastAway, 4500);
     },
     /* What Android allows and how the phone is set: see Page.kt */
     setPhone(now) {
       has = { ...has, ...now };
-      if ("wifi" in now && now.wifi !== phone.wifi) { phone.wifi = now.wifi; engine.networkChanged(); if (sheet === "list") fillList(); }
+      const changed = ["wifi", "online"].some((k) => k in now && now[k] !== phone[k]);
+      for (const k of ["wifi", "online"]) if (k in now) phone[k] = now[k];
+      if (changed) networkChanged();
       guessClock();
       drawOptions();
       drawSetup();
@@ -4207,6 +4279,13 @@ function createPhoneUI(engine) {
     lift.time = 0;
     lift.at = armTo();
   }
+  function networkChanged() {
+    engine.networkChanged();
+    if (sheet === "list") fillList();
+    if (words.failed) lyricsOn ? readLyrics() : (words.of = "");
+  }
+  // Android tells of Wi-Fi and of a connection that works, the page itself of having none at all
+  for (const event of ["online", "offline"]) addEventListener(event, networkChanged);
   function resized() {
     up = innerHeight >= innerWidth;
     draw();
@@ -4298,7 +4377,7 @@ function createPhoneUI(engine) {
     getHistory: () => JSON.parse(ls.get("log") || "[]").join("\n  ") || "none yet",
     getSearch: () => `${lastLog?.of || "-"}: ${lastLog && summary(lastLog) || "nothing new looked up"}${[...(lastLog?.looked || [])].map(([id, r]) => `\n  ${id} [${r.format.slice(0, 70)}] ${r.all} photos: ${r.photos.join(", ") || "none looks like a record"}`).join("")}\n  shown: ${choices[pick]?.from?.join(" photo ") || choices[pick]?.made || "-"}`,
     getState: () => { const c = choices[pick], real = choices.find(o => !o.made); return {
-      source: c?.url ? kindOf(c) : "none", onDisc: onDisc ? kindOf(onDisc) : "none", late: late(), discogsUrl: discogsLink(onDisc), note: c?.made && away && !away.from && navigator.onLine && !maySearch() ? "The vinyls of new albums load on Wi-Fi. Until then this made-up one fills in." : c?.made && away ? "The photo of the real record can't be loaded right now. This made-up one fills in until it can." : c?.made ? (real ? `A real record was found${real.wrong ? ", but only with a picture that isn't the cover's" : real.dark ? " in black" : ", but in colors that don't match the cover"}. This one is a made-up design from the cover.` : "This record is a made-up design from the album cover. " + nothing()) : c?.drawn ? "The label is a photo of the real one. The black vinyl around it is drawn, because no good photo of the whole record was found." : c ? "" : note,
+      source: c?.url ? kindOf(c) : "none", onDisc: onDisc ? kindOf(onDisc) : "none", late: late(), discogsUrl: discogsLink(onDisc), note: c?.made && away ? "The photo of the real record can't be loaded right now. This made-up one fills in until it can." : c?.made ? (real ? `A real record was found${real.wrong ? ", but only with a picture that isn't the cover's" : real.dark ? " in black" : ", but in colors that don't match the cover"}. This one is a made-up design from the cover.` : "This record is a made-up design from the album cover. " + nothing()) : c?.drawn ? "The label is a photo of the real one. The black vinyl around it is drawn, because no good photo of the whole record was found." : c ? "" : note,
       canTryAnother: choices.filter(o => !o.made).length > (c?.made ? 0 : 1), searching: !!song && !c?.own && searches.has(song.id), black: !!real?.dark, real: !!real, px: c?.px, find: song && `https://www.google.com/search?${new URLSearchParams({ q: `${song.artist} ${clean(song.album)} vinyl record disc`, udm: 2, tbs: "isz:l" })}`, crackle: crackOn, savesDownloads: savesDownloads(), hasToken: !!ls.get("token") }; },
     onShown: () => { wake(); update(!song); },
     takeOffOld: () => {
@@ -4320,7 +4399,7 @@ function createPhoneUI(engine) {
     setDesign: made => { if (wear(made)) choose(); },
     setSavesDownloads: on => { ls.set("downloads", on ? "1" : "0"); if (on) tend(); },
     getLyrics, getLyricsProblem: () => lyricsProblem || "none",
-    networkChanged, getVersion: () => VERSION, leavesOut: part => LEFT_OUT.includes(part),
+    networkChanged, tryAgain, waitsFor, getVersion: () => VERSION, leavesOut: part => LEFT_OUT.includes(part),
     getMemory: () => { const m = performance.memory; return `${m ? `${Math.round(m.usedJSHeapSize / 1048576)} MB of scripts in all of Spotify` : "-"}, ${crew.length} photo workers, ${line.length} photos waiting, ${searches.size} searches, ${document.getElementsByTagName("*").length} elements, computer: ${navigator.deviceMemory || "?"}+ GB, ${navigator.hardwareConcurrency} threads${pressure && `, processor ${pressure}`}`; },
     getSaved: () => `${listing}, ${ready.size} known, saving downloads: ${savesDownloads() ? "on" : "off"}, often played: ${often().length}${away ? ", waiting for a connection" : ""}`,
     setCrackle: on => { crackOn = on; ls.set("crackle", on ? "1" : "0"); if (on) startCrackle(); },
