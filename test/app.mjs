@@ -570,6 +570,37 @@ async function dark() {
   await o.play("a2"); await o.wait(600);
   ok("another song of that album has it at once", (await told()).at(-1) === "Second Song", (await told()).join());
   await finish(o, "dark");
+  await wakes(300, "told only once the screen is on");
+  await wakes(-300, "told while it is off");
+  await wakes(-300, "the same in the app", true);
+}
+// Skipped on another device: the lock screen stays dark until the new song is in place, here with its cover alone as the vinyl takes long
+async function wakes(when, name, app) {
+  const o = await open(undefined, { delay: 1500 });
+  if (!app) await o.ui(() => { Phone.setPhone({ lock: true }); Phone.setMode("lock", true); });
+  await o.play("b"); await comes(o, ".rec.now"); await o.wait(2500);
+  const [before, after] = await o.ui(async ([when, song, app]) => {
+    let off = true;
+    const frames = requestAnimationFrame.bind(window), held = [], wait = (ms) => new Promise((f) => setTimeout(f, ms)), drawn = () => new Promise((f) => frames(() => frames(f)));
+    const turn = (now) => { off = now; document.dispatchEvent(new Event("visibilitychange")); if (!off) held.splice(0).forEach((f) => frames(f)); };
+    const look = () => [".rec", ".arm"].map((s) => Math.max(...[...document.querySelectorAll(s)].map((e) => { let o = 1; for (; e && e.id !== "ph"; e = e.parentElement) { const c = getComputedStyle(e); o *= c.visibility === "hidden" ? 0 : +c.opacity; } return o; })));
+    Object.defineProperty(document, "hidden", { get: () => off });
+    window.requestAnimationFrame = (f) => (off ? held.push(f) : frames(f));
+    turn(true); if (!app) Phone.setDark(true);
+    const tell = () => Phone.setState({ playing: true, position: 3000, speed: 1, ...song });
+    if (when < 0) tell(), await wait(-when);
+    turn(false); await drawn();
+    const before = app || Phone.settle();
+    if (when > 0) tell();
+    for (let i = 0; i < 40 && !app && !Phone.settle(); i++) await wait(30);
+    if (!app) await drawn(), Phone.setDark(false);
+    const seen = [];
+    for (let i = 0; i < 20; i++) { seen.push(look()); await drawn(); }
+    return [before, seen];
+  }, [when, SONGS.a, app]);
+  ok(`${name}: no vinyl and no arm of the last song`, after.every(([rec, arm]) => rec < 0.01 && arm < 0.01), JSON.stringify(after.slice(0, 4)));
+  if (when > 0) ok(`${name}: the last song itself was ready at once`, before === true);
+  await finish(o, name);
 }
 async function leaving() {
   const o = await open(undefined, { delay: 2000 }), wifi = (on) => o.ui((on) => Phone.setPhone({ wifi: on }), on);
