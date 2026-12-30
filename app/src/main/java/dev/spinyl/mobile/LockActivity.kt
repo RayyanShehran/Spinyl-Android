@@ -81,7 +81,7 @@ class LockActivity : HostActivity() {
     }
     override fun onDestroy() {
         frame.removeCallbacks(settling)
-        frame.removeCallbacks(watching)
+        for (it in arrayOf(watching, settlingPage, lighting)) frame.removeCallbacks(it)
         unregisterReceiver(unlocked)
         Diary.note(this, "lock screen gone")
         if (open === this) open = null
@@ -114,6 +114,29 @@ class LockActivity : HostActivity() {
         wokenAt = 0
         frame.animate().cancel()
         frame.alpha = 0f
+        for (it in arrayOf(settlingPage, lighting)) frame.removeCallbacks(it)
+        Page.call("setDark", "true")
+    }
+    /**
+     * Spotify may only tell now what was skipped to on another device meanwhile. Until the page has the song that plays in its place, it stays
+     * dark: the last vinyl and its arm would be seen for a moment otherwise. It is never dark for much longer than the phone takes anyway.
+     */
+    private val settlingPage = Runnable { settlePage() }
+    private val lighting = Runnable { light() }
+    private fun settlePage() {
+        val woke = wokenAt
+        if (mode != "lock" || isFinishing || woke == 0L) return
+        Page.call("settle") { there ->
+            if (wokenAt != woke) return@call
+            if (there == "true" && SystemClock.uptimeMillis() - woke >= Player.doubt()) Page.whenDrawn { if (wokenAt == woke) light() }
+            else frame.postDelayed(settlingPage, 30)
+        }
+    }
+    private fun light() {
+        for (it in arrayOf(settlingPage, lighting)) frame.removeCallbacks(it)
+        if (mode != "lock" || isFinishing || wokenAt == 0L) return
+        Page.call("setDark", "false")
+        frame.animate().alpha(1f).setDuration(260).setInterpolator(AccelerateInterpolator(1.5f)).start()
     }
     private fun woken() {
         if (mode != "lock" || isFinishing) return
@@ -123,7 +146,8 @@ class LockActivity : HostActivity() {
             wokenAt = SystemClock.uptimeMillis()
             // Unlocked already, so the phone goes on by itself, in its own way
             if (locked && !getSystemService(KeyguardManager::class.java).isDeviceLocked) return done()
-            frame.animate().alpha(1f).setDuration(260).setInterpolator(AccelerateInterpolator(1.5f)).start()
+            frame.postDelayed(lighting, DARKEST)
+            settlePage()
         }
         watch()
     }
@@ -169,6 +193,8 @@ class LockActivity : HostActivity() {
     /** From the icon: asks for the finger or the PIN, and then this is the app */
     fun openApp() { if (mode == "lock") unlock { become() } }
     private fun become() {
+        for (it in arrayOf(settlingPage, lighting)) frame.removeCallbacks(it)
+        Page.call("setDark", "false")
         frame.animate().cancel()
         frame.alpha = 1f
         mode = "app"
@@ -214,6 +240,7 @@ class LockActivity : HostActivity() {
     override fun goBack() { if (mode == "app") moveTaskToBack(true) else goAway() }
 
     companion object {
+        private const val DARKEST = 650L
         @android.annotation.SuppressLint("StaticFieldLeak") // cleared in onDestroy
         var open: LockActivity? = null
             private set

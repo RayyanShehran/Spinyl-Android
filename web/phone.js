@@ -270,6 +270,7 @@ const PH_XIAOMI = /xiaomi|redmi|poco/i;
 function createPhoneUI(engine) {
   const player = Spicetify.Player;
   const phone = window.Phone;
+  const unseen = () => document.hidden || !!phone.dark; // so a change needs no movement
   const settings = engine.settings;
   const root = document.createElement("div");
   root.id = "ph";
@@ -1081,7 +1082,7 @@ function createPhoneUI(engine) {
     write(now);
     for (const o of [...el.children].slice(0, -1)) o.remove();
     el.append(now);
-    if (!old || !had || document.hidden) return void old?.remove();
+    if (!old || !had || unseen()) return void old?.remove();
     old.className = "gone";
     const by = window.Phone.wentBack() ? -40 : 40;
     old.animate([{ opacity: clear }, { opacity: 0, offset: 0.4 }, { opacity: 0, transform: `translateX(${-by}px)` }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => old.remove();
@@ -1183,7 +1184,7 @@ function createPhoneUI(engine) {
     if (picture) canvas.getContext("2d").drawImage(picture, 0, 0);
   };
   function blendOn(canvas, picture) {
-    if (!picture || document.hidden || !(+canvas.style.opacity > 0.01)) return paintOn(canvas, picture);
+    if (!picture || unseen() || !(+canvas.style.opacity > 0.01)) return paintOn(canvas, picture);
     const was = document.createElement("canvas"), pen = canvas.getContext("2d"), since = performance.now();
     paintOn(was, canvas);
     paintOn(canvas, picture);
@@ -1207,7 +1208,7 @@ function createPhoneUI(engine) {
     }
     for (const c of [nowCover, lone]) (soft ? blendOn : paintOn)(c, p?.picture), (c.dataset.has = p?.picture ? "1" : "");
   }
-  const sliding = () => !document.hidden && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
+  const sliding = () => !unseen() && moves.slide.time > 0 && (moves.slide.start === NEXT || performance.now() < moves.slide.start + moves.slide.time);
   // ready: the next record is known, and is put in place right after this
   function slide(ready) {
     clearTimeout(leaving);
@@ -2106,6 +2107,7 @@ function createPhoneUI(engine) {
     setMode(now, fresh, turns) {
       const seen = turns && mode === "lock" && now === "app" && up && !document.hidden && !!song;
       if (now === "lock" && (fresh || mode !== "lock")) { const last = Math.min(2, +look("type", 0)); type = { from: last, to: last, time: 0 }; jump("type", 0); touch = null; }
+      if (now === "app") phone.dark = false;
       if (now !== mode) {
         closeAll();
         for (const name of ["list", "options", "clock", "key", "lyrics"]) jump(name, 0);
@@ -2122,6 +2124,16 @@ function createPhoneUI(engine) {
       if (seen && !setupOpen) app.style.opacity = 0, jump("opening", 0), go("opening", 1, 750);
       tellScreen();
       resized();
+    },
+    /* The lock screen is still dark after the screen came on, see LockActivity.kt */
+    setDark(on) { phone.dark = on; },
+    /* Puts everything where it belongs, and tells if the song that plays is there: with its vinyl, or if that has to be looked for, its cover */
+    settle() {
+      arrive();
+      draw();
+      if (!song) return true;
+      const state = engine.getState();
+      return !leaving && !!song.art && nowCover.dataset.src === song.art && !!nowCover.dataset.has && ((state.onDisc !== "none" && !state.late) || state.searching);
     },
     /* The Back key. false: Android leaves the app, or shows the phone's own lock screen. */
     back() {
@@ -2142,9 +2154,10 @@ function createPhoneUI(engine) {
   });
   // The screen comes on: whatever would still move is where it was going, and the arm is where the song is
   function arrive() {
-    coverBy = 0;
-    if (leaving) slide(false);
+    // In the dark the last cover is no worse than an empty one
+    if (!phone.dark || prepared.get(song?.art)?.picture) { coverBy = 0; if (leaving) slide(false); }
     for (const m of Object.values(moves)) m.time = 0;
+    jump("armed", +(!!song && moves.vinyl.to === 1)); // or it would only begin to fade out now
     if (type.time) type = { from: type.to, to: type.to, time: 0 };
     lift.time = 0;
     lift.at = armTo();
