@@ -37,6 +37,7 @@ class LockActivity : HostActivity() {
         super.onCreate(savedInstanceState)
         open = this
         swiped = false
+        Diary.note(this, "lock screen made")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) for (way in intArrayOf(OVERRIDE_TRANSITION_OPEN, OVERRIDE_TRANSITION_CLOSE)) overrideActivityTransition(way, 0, 0)
         if (mode == "app") settle() else window.insetsController?.hide(WindowInsets.Type.systemBars())
         registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }, RECEIVER_NOT_EXPORTED)
@@ -82,6 +83,7 @@ class LockActivity : HostActivity() {
         frame.removeCallbacks(settling)
         frame.removeCallbacks(watching)
         unregisterReceiver(unlocked)
+        Diary.note(this, "lock screen gone")
         if (open === this) open = null
         super.onDestroy()
     }
